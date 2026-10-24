@@ -1,0 +1,19 @@
+# Local data: database, pairing token, generated CVs (personal!)
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+
+# Node / extension build
+node_modules/
+.output/
+.wxt/
+
+# OS / editor
+.DS_Store
+Thumbs.db

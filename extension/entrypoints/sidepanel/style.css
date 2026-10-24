@@ -1,0 +1,15 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0; }
+main { padding: 16px; display: grid; gap: 12px; }
+h1 { font-size: 18px; margin: 0; }
+.status { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: gray; }
+.ok .dot { background: #1a9e4b; }
+.warn .dot { background: #e0a100; }
+.bad .dot { background: #d93025; }
+.hint { font-size: 12px; opacity: 0.75; margin: 4px 0; }
+section { display: grid; gap: 6px; }
+input { padding: 6px 8px; font: inherit; }
+button { padding: 6px 12px; font: inherit; cursor: pointer; }
+button.secondary { justify-self: start; }
+code { font-size: 12px; }

@@ -1,0 +1,81 @@
+import { useCallback, useEffect, useState } from 'react';
+import { send, type ServerStatus } from '../../src/api/protocol';
+
+const POLL_MS = 5000;
+
+function describe(s: ServerStatus | null): { tone: 'ok' | 'warn' | 'bad' | 'idle'; text: string } {
+  if (!s) return { tone: 'idle', text: 'Checking…' };
+  if (s.server === 'down') return { tone: 'bad', text: 'Server not reachable' };
+  if (s.auth === 'ok') return { tone: 'ok', text: `Server connected (v${s.version})` };
+  if (s.auth === 'invalid') return { tone: 'warn', text: 'Server is up, but the token was rejected' };
+  return { tone: 'warn', text: 'Server is up, not paired yet' };
+}
+
+export function App() {
+  const [status, setStatus] = useState<ServerStatus | null>(null);
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => setStatus(await send({ type: 'status' })), []);
+
+  useEffect(() => {
+    refresh();
+    const id = setInterval(refresh, POLL_MS);
+    return () => clearInterval(id);
+  }, [refresh]);
+
+  const pair = async () => {
+    setBusy(true);
+    setStatus(await send({ type: 'pair', token }));
+    setToken('');
+    setBusy(false);
+  };
+
+  const unpair = async () => {
+    await send({ type: 'unpair' });
+    await refresh();
+  };
+
+  const { tone, text } = describe(status);
+  const showPairing = status?.server === 'up' && status.auth !== 'ok';
+
+  return (
+    <main>
+      <h1>Job Buddy</h1>
+      <p className={`status ${tone}`} role="status">
+        <span className="dot" /> {text}
+      </p>
+
+      {status?.server === 'down' && (
+        <p className="hint">
+          Start the server: <code>cd server &amp;&amp; uv run python -m app</code>
+        </p>
+      )}
+
+      {showPairing && (
+        <section>
+          <label htmlFor="token">Pairing token</label>
+          <p className="hint">
+            Printed by the server at startup, also in <code>data/token.txt</code>.
+          </p>
+          <input
+            id="token"
+            type="password"
+            autoComplete="off"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+          <button onClick={pair} disabled={busy || !token.trim()}>
+            Pair
+          </button>
+        </section>
+      )}
+
+      {status?.auth === 'ok' && (
+        <button className="secondary" onClick={unpair}>
+          Unpair
+        </button>
+      )}
+    </main>
+  );
+}
