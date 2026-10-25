@@ -19,3 +19,13 @@ match:
   cosine_low: 0.30
   cosine_high: 0.70
   top_k: 3
+
+cv:
+  # CV tailoring. Only the experience and project entries of the master are replaced; the layout,
+  # fonts, colours, spacing and every other section are copied unchanged, and the result must keep
+  # the master's page count. Paths are relative to the repository root.
+  master_tex: data/raw/cv_master.tex
+  # assets_dir: data/raw        # photo etc., default: the folder of master_tex
+  # xelatex: C:/texlive/2026/bin/windows/xelatex.exe   # only if it is not on PATH
+  timeout_seconds: 90
+  max_projects: 5

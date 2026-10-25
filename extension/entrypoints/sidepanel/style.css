@@ -62,3 +62,20 @@ button.link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px
 .chip.ok { background: color-mix(in srgb, #1a9e4b 25%, transparent); }
 .chip.miss { background: color-mix(in srgb, #d93025 22%, transparent); }
 .chip-add { margin-left: 4px; padding: 0 6px; line-height: 16px; font-size: 13px; font-weight: 700; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; }
+
+.cv { display: grid; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-entry { display: grid; gap: 4px; font-size: 13px; }
+.cv-entry.off, .cv-bullets li.off { opacity: 0.5; }
+.cv-bullets { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.cv-bullet { display: flex; gap: 6px; align-items: flex-start; }
+.cv-bullet input { margin-top: 3px; }
+.cv-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: 22px; font-size: 12px; }
+.tag { padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, currentColor 12%, transparent); }
+.tag.verified { background: color-mix(in srgb, #1a9e4b 25%, transparent); }
+.tag.rejected { background: color-mix(in srgb, #d93025 22%, transparent); }
+.link-small { all: unset; cursor: pointer; text-decoration: underline; font-size: 12px; }
+.cv details { margin-left: 22px; font-size: 12px; }
+.diff { margin: 4px 0; }
+.diff-add { background: color-mix(in srgb, #1a9e4b 28%, transparent); }
+.diff-del { background: color-mix(in srgb, #d93025 25%, transparent); text-decoration: line-through; }

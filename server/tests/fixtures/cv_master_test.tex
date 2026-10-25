@@ -1,0 +1,290 @@
+% !TeX program = xelatex
+\documentclass[10.3pt,a4paper]{article}
+
+% ==============================================================
+%  CV — TEMPLATE MAÎTRE MONO-COLONNE (v3)
+%  Itération : hiérarchie typographique, titres de section,
+%  espacements. Architecture et contenu de fond inchangés.
+%  Compilable avec XeLaTeX ou LuaLaTeX (utilise fontspec)
+% ==============================================================
+
+%% ---------------- MISE EN PAGE ----------------
+\usepackage[a4paper,
+            top=0.55cm, bottom=0.62cm,
+            left=1.8cm, right=1.8cm,
+            headheight=0pt, headsep=0pt, footskip=0pt]{geometry}
+
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{ragged2e}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\RaggedRight
+
+%% ---------------- TYPOGRAPHIE ----------------
+\setmainfont{Latin Modern Sans}
+\newfontfamily\cvmonofont{Latin Modern Mono}[Ligatures=TeX]
+
+\hypersetup{pdftitle={Jane DOE -- CV}, pdfauthor={Jane DOE}}
+
+% Tracking (espacement des lettres), natif fontspec — fonctionne
+% sous XeLaTeX/LuaLaTeX, contrairement au tracking de microtype.
+% \cvtrack{valeur}{texte} — valeur typique : 2 (discret) à 10 (fort).
+\newcommand{\cvtrack}[2]{{\addfontfeature{LetterSpace=#1}#2}}
+
+% ==============================================================
+%  PARAMÈTRES CENTRALISÉS
+%  -> Modifier UNIQUEMENT cette section pour recalibrer tout le CV.
+%     Rien dans le corps du document ci-dessous ne code une taille,
+%     une couleur ou un espacement en dur.
+% ==============================================================
+
+% ---- Couleurs (une seule couleur d'accent) ----
+\definecolor{cvprimary}{HTML}{173B4D}    % accent : nom, marques de section, entreprises/établissements
+\definecolor{cvtext}{HTML}{1A1A1A}       % texte principal (intitulés de poste/diplôme/projet, bullets)
+\definecolor{cvsecondary}{HTML}{5F6368}  % texte secondaire important (dates, contact, spécialisations)
+\definecolor{cvmuted2}{HTML}{62676C}     % texte tertiaire mais lisible (cours, villes, stacks, métadonnées)
+\definecolor{cvmuted}{HTML}{AEB4B8}      % PUREMENT décoratif (filets, puces, séparateurs) — jamais du texte
+
+% ---- Photo ----
+\newlength{\cvphotosize}  \setlength{\cvphotosize}{1.85cm}
+
+% ==============================================================
+%  ÉCHELLE TYPOGRAPHIQUE — hiérarchie à 8 niveaux
+%  1 Nom  2 Rôle (header)  3 Spécialisations  4 Titres de section
+%  5 Intitulé (poste/diplôme/projet)  6 Entreprise/établissement
+%  7 Métadonnées (dates/tech/lieu)  8 Corps de texte (bullets)
+% ==============================================================
+\newcommand{\cvnamesize}{\fontsize{23}{24}\selectfont}          % 1
+\newcommand{\cvrolesize}{\fontsize{12.5}{14}\selectfont}        % 2
+\newcommand{\cvspecsize}{\fontsize{9.3}{12}\selectfont}         % 3
+\newcommand{\cvcontactsize}{\fontsize{8}{10}\selectfont}
+\newcommand{\cvavailsize}{\fontsize{7.8}{10}\selectfont}
+\newcommand{\cvsectionsize}{\fontsize{9.4}{11}\selectfont}      % 4
+\newcommand{\cvrolentrysize}{\fontsize{9.9}{12}\selectfont}     % 5
+\newcommand{\cvsubtitlesize}{\fontsize{8.8}{11}\selectfont}     % 6
+\newcommand{\cvdatesize}{\fontsize{8}{10}\selectfont}           % 7 (dates, mono)
+\newcommand{\cvtechsize}{\fontsize{7.6}{9.5}\selectfont}        % 7 (tech, mono)
+\newcommand{\cvbodysize}{\fontsize{9.1}{12.4}\selectfont}       % 8
+\newcommand{\cvsmallsize}{\fontsize{8.3}{10.6}\selectfont}
+\newcommand{\cvdetailsize}{\fontsize{8.1}{10.4}\selectfont}
+% Niveau 6 démoté (ex. M2 : enseignement suivi, pas un diplôme) :
+% même taille que le corps de texte, poids normal, gris — jamais
+% le traitement "diplôme" (pas de date alignée, pas de couleur).
+\newcommand{\cvminorrolesize}{\fontsize{9.1}{11.6}\selectfont}
+
+% ---- Puces : tiret discret ----
+\setlist[itemize]{leftmargin=11pt, itemsep=1.6pt, topsep=2pt,
+                   parsep=0pt, partopsep=0pt,
+                   label={\color{cvmuted}\textendash}}
+
+% ==============================================================
+%  RYTHME VERTICAL — l'espacement porte une partie de la hiérarchie
+%  - cvsectiongap : avant un titre de section (la coupure la plus
+%    forte du document)
+%  - cvtitlegap   : entre l'intitulé et l'entreprise/établissement
+%    (minimal : les deux lignes doivent se lire comme un bloc)
+%  - cvsubtitlegap: entre l'entreprise et la première puce
+%  - cventrygap   : après une entrée complète, avant la suivante
+%    (doit marquer une séparation claire)
+% ==============================================================
+\newlength{\cvsectiongap}   \setlength{\cvsectiongap}{8pt}
+\newlength{\cvtitlegap}     \setlength{\cvtitlegap}{1pt}
+\newlength{\cvsubtitlegap}  \setlength{\cvsubtitlegap}{2pt}
+\newlength{\cventrygap}     \setlength{\cventrygap}{5.6pt}
+
+% Largeur des blocs de la grille de compétences.
+\newlength{\cvskillcolwidth} \setlength{\cvskillcolwidth}{0.31\textwidth}
+
+% ==============================================================
+%  BASCULE PHOTO
+% ==============================================================
+\newif\ifcvphoto
+\cvphotofalse   % <- \cvphotofalse pour un CV sans photo
+
+\newcommand{\cvphotofile}{photo_canva_close_without_background.png}
+
+% ==============================================================
+%  MACROS DE CONTENU
+% ==============================================================
+
+% ---- Titre de section ----
+% Barre verticale fine (hauteur calée sur la capitale du texte) +
+% intitulé en petites capitales espacées. Pas de trait pleine
+% largeur : la coupure vient de \cvsectiongap, pas d'un filet.
+\newcommand{\cvsection}[1]{%
+    \addvspace{\cvsectiongap}
+    \noindent\raisebox{-0.5pt}{\color{cvprimary}\rule{2.6pt}{9pt}}\hspace{6pt}%
+    {\cvsectionsize\bfseries\color{cvprimary}\cvtrack{7}{\MakeUppercase{#1}}}\par
+    \addvspace{6pt}
+}
+
+% ---- Profil (résumé) ----
+\newcommand{\cvprofile}[1]{%
+    {\cvbodysize\color{cvtext}\justifying#1}\par
+}
+
+% ---- Expérience professionnelle ----
+% #1 dates | #2 poste | #3 entreprise | #4 lieu | #5 items (\item ...)
+\newcommand{\cvexperience}[5]{%
+    \noindent{\cvrolentrysize\bfseries\color{cvtext}#2}\hfill%
+    {\cvmonofont\cvdatesize\color{cvsecondary}\cvtrack{3}{#1}}\par
+    \addvspace{\cvtitlegap}
+    {\cvsubtitlesize\color{cvprimary}#3}\ {\color{cvmuted}\textperiodcentered}\ {\cvsubtitlesize\color{cvmuted2}#4}\par
+    \addvspace{\cvsubtitlegap}
+    \begin{itemize}#5\end{itemize}
+    \addvspace{\cventrygap}
+}
+
+% ---- Projet ----
+% #1 nom | #2 stack technique | #3 items
+\newcommand{\cvproject}[3]{%
+    \noindent{\cvrolentrysize\bfseries\color{cvtext}#1}\par
+    \addvspace{\cvtitlegap}
+    {\cvmonofont\cvtechsize\color{cvmuted2}\cvtrack{5}{\MakeUppercase{#2}}}\par
+    \addvspace{\cvsubtitlegap}
+    \begin{itemize}#3\end{itemize}
+    \addvspace{\cventrygap}
+}
+
+% ---- Formation : diplôme principal ----
+% #1 dates | #2 diplôme | #3 établissement | #4 détails (peut être vide)
+% Traitement complet (niveau 5+6 pleins) : c'est la formation
+% principale, elle doit dominer visuellement toute autre mention
+% de scolarité dans cette section.
+\newcommand{\cveducation}[4]{%
+    \noindent{\cvrolentrysize\bfseries\color{cvtext}#2}\hfill%
+    {\cvmonofont\cvdatesize\color{cvsecondary}\cvtrack{3}{#1}}\par
+    \addvspace{\cvtitlegap}
+    {\cvsubtitlesize\bfseries\color{cvprimary}#3}%
+    \def\cvedetails{#4}%
+    \ifx\cvedetails\empty\else\par\addvspace{1.5pt}{\cvdetailsize\color{cvmuted2}#4}\fi
+    \par\addvspace{\cventrygap}
+}
+
+% ---- Formation : mention secondaire (ex. M2 suivi) ----
+% #1 intitulé de l'enseignement | #2 établissement | #3 cours pertinents (peut être vide)
+% Volontairement démoté : pas de date alignée, pas de couleur
+% d'accent, poids réduit — pour ne jamais se lire comme un diplôme.
+\newcommand{\cveducationminor}[3]{%
+    \noindent{\cvminorrolesize\color{cvtext}#1}\par
+    \addvspace{\cvtitlegap}
+    {\cvsubtitlesize\itshape\color{cvsecondary}#2}%
+    \def\cvminordetails{#3}%
+    \ifx\cvminordetails\empty\else\par\addvspace{1.5pt}{\cvdetailsize\color{cvmuted2}#3}\fi
+    \par\addvspace{\cventrygap}
+}
+
+% ---- Bloc de compétences ----
+% #1 catégorie | #2 liste (texte libre, séparée par des virgules)
+\newcommand{\cvskillcat}[2]{%
+    {\fontsize{8.1}{10}\selectfont\bfseries\color{cvtext}\cvtrack{3}{\MakeUppercase{#1}}}\par
+    {\cvsmallsize\color{cvsecondary}#2}\par
+    \addvspace{4pt}
+}
+
+% ---- Langue ----
+\newcommand{\cvlanguage}[2]{%
+    {\cvbodysize\color{cvtext}#1}\ {\color{cvmuted}\textperiodcentered}\ {\cvsmallsize\color{cvsecondary}#2}\quad
+}
+
+% ---- Ligne de contact (en-tête) ----
+\newcommand{\cvcontactline}[1]{{\cvcontactsize\color{cvsecondary}#1}}
+
+% ---- Disponibilité (en-tête) ----
+% Discrète : taille contact, couleur d'accent mais poids normal
+% (jamais gras), sur sa propre ligne pour rester repérable sans
+% concurrencer le nom ou le rôle.
+\newcommand{\cvavailability}[1]{{\cvavailsize\color{cvprimary}#1}}
+
+% ---- Photo d'en-tête (hors flux) ----
+% Boîte de largeur ET hauteur déclarées nulles (\makebox[0pt] +
+% \raisebox[0pt][0pt]) : la photo est ainsi positionnée en
+% surimpression, sans jamais participer au calcul de l'espacement
+% entre les lignes de texte du header — quels que soient sa taille
+% ou son décalage vertical \cvphotovoffset.
+\newlength{\cvphotovoffset} \setlength{\cvphotovoffset}{34pt}
+\newcommand{\cvheaderphoto}{%
+    \makebox[0pt][l]{\hspace{\dimexpr\linewidth-\cvphotosize\relax}%
+    \raisebox{-\cvphotovoffset}[0pt][0pt]{\includegraphics[width=\cvphotosize, height=\cvphotosize, keepaspectratio]{\cvphotofile}}}%
+}
+
+\begin{document}
+
+{\cvnamesize\bfseries\color{cvprimary}\cvtrack{2}{Jane DOE}}\par
+\addvspace{3pt}
+{\cvrolesize\bfseries\color{cvprimary}\cvtrack{4}{AI ENGINEER}}\par
+\addvspace{3pt}
+\cvavailability{Disponible dès mars 2027}
+
+\addvspace{7pt}
+{\color{cvmuted}\rule{\linewidth}{0.5pt}}
+
+\cvsection{Profil}
+
+\cvprofile{Ingénieure IA, spécialisée en systèmes RAG et multi-agents.}
+
+\cvsection{Expérience professionnelle}
+
+\cvexperience
+    {09/2026 -- 02/2027}
+    {Ingénieur IA Générative}
+    {Acme -- Groupe Test}
+    {Nancy, France}
+    {
+        \item Évolution du pipeline RAG vers une architecture RAG agentique, avec tool calling vers des services externes (Jira et Microsoft Teams).
+        \item Développement d'un système d'agents pilotant la plateforme en langage naturel, avec appel d'outils métiers.
+    }
+
+\cvexperience
+    {09/2025 -- 09/2026}
+    {Ingénieur IA / GenAI alternant}
+    {Acme -- Groupe Test}
+    {Paris, France}
+    {
+        \item Conception d'un chatbot RAG hybride (FAISS + BM25 + RRF) : benchmark de 18 configurations, 86,7 \% de score composite, déploiement FastAPI/Docker.
+        \item Système multi-agents sous LangGraph, réduisant de 80 \% le temps de production des rapports : 7 agents, 13 catégories traitées en parallèle.
+    }
+
+\cvsection{Formation}
+
+\cveducation
+    {09/2023 -- 02/2027}
+    {Diplôme d'Ingénieur}
+    {École Test}
+    {}
+
+\cvsection{Projets IA \& techniques}
+
+\cvproject
+    {Construction d'un Small Language Model (SLM)}
+    {Python \textperiodcentered\ PyTorch \textperiodcentered\ Modal}
+    {
+        \item Conception et entra\^inement de modèles decoder-only de 50--150M paramètres.
+    }
+
+\cvproject
+    {Systematic Trading -- Machine Learning \& MLOps}
+    {Python \textperiodcentered\ XGBoost \textperiodcentered\ MLflow}
+    {
+        \item Système de ranking ML sur ~490 actions : 18,5 \% de rendement annualisé (backtest).
+    }
+
+\cvsection{Compétences techniques}
+
+\noindent
+\begin{minipage}[t]{\cvskillcolwidth}
+    \cvskillcat{Langages}{Python \textperiodcentered\ SQL}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{\cvskillcolwidth}
+    \cvskillcat{ML / IA}{LLM \textperiodcentered\ RAG \textperiodcentered\ LangGraph}
+\end{minipage}
+
+\end{document}

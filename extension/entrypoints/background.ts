@@ -1,6 +1,7 @@
 import type {
   Analysis,
   AIStatus,
+  CvDraft,
   JobOut,
   MatchOut,
   MatchSummary,
@@ -16,6 +17,19 @@ import { formatFailure } from '../src/background/errors';
 import { api, checkStatus } from '../src/background/server';
 
 const MATCH_TIMEOUT_MS = 120_000;
+// Two AI calls and several LaTeX builds.
+const CV_TIMEOUT_MS = 240_000;
+const CV_EDIT_TIMEOUT_MS = 90_000;
+
+/** Bytes -> base64 in chunks (spreading a large array into one call overflows the stack). */
+function toBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
 
 async function profileCall(path: string, init?: RequestInit): Promise<ProfileResult> {
   const res = await api<ProfileOut>(path, init);
@@ -89,6 +103,32 @@ async function handle(req: Request) {
       const force = req.force ? '?force=true' : '';
       const res = await api<MatchOut>(`/jobs/${req.jobId}/match${force}`, { method: 'POST' }, MATCH_TIMEOUT_MS);
       return res.ok ? { ok: true, match: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'cv:get': {
+      const res = await api<CvDraft>(`/jobs/${req.jobId}/cv`);
+      if (res.ok) return { ok: true, draft: res.data };
+      if (res.error === 'http' && res.status === 404) return { ok: true, draft: null };
+      return { ok: false, message: formatFailure(res) };
+    }
+    case 'cv:create': {
+      const force = req.force ? '?force=true' : '';
+      const res = await api<CvDraft>(`/jobs/${req.jobId}/cv${force}`, { method: 'POST' }, CV_TIMEOUT_MS);
+      return res.ok ? { ok: true, draft: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'cv:update': {
+      const body = JSON.stringify(req.edits);
+      const res = await api<CvDraft>(`/cv/${req.draftId}`, { method: 'PUT', body }, CV_EDIT_TIMEOUT_MS);
+      return res.ok ? { ok: true, draft: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'cv:file': {
+      const res = await api<ArrayBuffer>(`/cv/${req.draftId}/${req.kind}`, {}, CV_EDIT_TIMEOUT_MS, 'bytes');
+      if (!res.ok) return { ok: false, message: formatFailure(res) };
+      return {
+        ok: true,
+        base64: toBase64(res.data),
+        mime: req.kind === 'pdf' ? 'application/pdf' : 'application/x-tex',
+        filename: `CV-${req.draftId}.${req.kind}`,
+      };
     }
     case 'matches:list': {
       const res = await api<MatchSummary[]>('/matches?limit=20');

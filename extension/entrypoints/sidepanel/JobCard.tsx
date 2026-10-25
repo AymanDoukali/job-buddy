@@ -1,6 +1,8 @@
 import type { JobOut } from '../../src/api/protocol';
 import { formatSalary } from './format';
 import { MatchPanel } from './MatchPanel';
+import { CvPanel } from './CvPanel';
+import { cvFileName } from './cv-format';
 
 export function JobCard({ job, created, onScored }: { job: JobOut; created: boolean; onScored?: () => void }) {
   const salary = formatSalary(job);
@@ -35,6 +37,7 @@ export function JobCard({ job, created, onScored }: { job: JobOut; created: bool
           ))}
       </dl>
       <MatchPanel jobId={job.id} onScored={onScored} />
+      <CvPanel jobId={job.id} fileName={cvFileName(job)} />
       <details>
         <summary>Description ({job.description_text.length.toLocaleString()} chars)</summary>
         <pre>{job.description_text}</pre>

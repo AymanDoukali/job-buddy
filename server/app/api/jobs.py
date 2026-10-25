@@ -3,9 +3,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.models import Job, JobMatch
+from app.models import CvDraftRecord, Job, JobMatch
 from app.schemas import JobIn, JobOut, JobSaved
 from app.security import require_token
+from app.services.cv import remove_files
 from app.services.jobs import upsert_job
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(require_token)])
@@ -38,6 +39,9 @@ def delete_job(job_id: int, db: Session = Depends(get_session)) -> Response:
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
     db.execute(delete(JobMatch).where(JobMatch.job_id == job_id))
+    for draft_id in db.scalars(select(CvDraftRecord.id).where(CvDraftRecord.job_id == job_id)):
+        remove_files(draft_id)
+    db.execute(delete(CvDraftRecord).where(CvDraftRecord.job_id == job_id))
     db.delete(job)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

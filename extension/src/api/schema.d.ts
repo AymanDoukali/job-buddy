@@ -128,6 +128,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{job_id}/cv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest Cv */
+        get: operations["latest_cv_jobs__job_id__cv_get"];
+        put?: never;
+        /**
+         * Tailor
+         * @description Tailor the master CV to this job (two AI calls). Returns the existing draft when the job,
+         *     the profile and the master CV are unchanged, unless `force`.
+         */
+        post: operations["tailor_jobs__job_id__cv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cv/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit Cv
+         * @description Include/exclude bullets and entries, or switch a bullet between the rewrite and the
+         *     original wording. Rebuilds the CV and re-checks that it fits.
+         */
+        put: operations["edit_cv_cv__draft_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cv/{draft_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cv Pdf */
+        get: operations["cv_pdf_cv__draft_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cv/{draft_id}/tex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cv Tex */
+        get: operations["cv_tex_cv__draft_id__tex_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profile": {
         parameters: {
             query?: never;
@@ -209,6 +286,15 @@ export interface components {
             /** Embedding Model */
             embedding_model?: string | null;
         };
+        /** BulletEdit */
+        BulletEdit: {
+            /** Id */
+            id: string;
+            /** Included */
+            included?: boolean | null;
+            /** Use */
+            use?: ("tailored" | "original") | null;
+        };
         /** Certification */
         Certification: {
             /** Id */
@@ -273,6 +359,131 @@ export interface components {
             /** Contradicted */
             contradicted: string[];
         };
+        /** CvBullet */
+        CvBullet: {
+            /** Id */
+            id: string;
+            /** Sources */
+            sources: string[];
+            /** Source Texts */
+            source_texts: string[];
+            /** Original */
+            original: string;
+            /** Original Latex */
+            original_latex: string | null;
+            /** Tailored */
+            tailored: string;
+            /**
+             * Use
+             * @enum {string}
+             */
+            use: "tailored" | "original";
+            /** Included */
+            included: boolean;
+            /** Priority */
+            priority: number;
+            /**
+             * Verification
+             * @enum {string}
+             */
+            verification: "unchanged" | "verified" | "rejected";
+            /** Problems */
+            problems: string[];
+            /** Judge */
+            judge: string | null;
+        };
+        /** CvDraft */
+        CvDraft: {
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: number;
+            /** Profile Version */
+            profile_version: number;
+            /** Language */
+            language: string;
+            /** Entries */
+            entries: components["schemas"]["CvEntry"][];
+            layout: components["schemas"]["CvLayout"];
+            /** Notes */
+            notes: string[];
+            models: components["schemas"]["Models"];
+            /** Cost Usd */
+            cost_usd: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+        };
+        /** CvEdits */
+        CvEdits: {
+            /**
+             * Entries
+             * @default []
+             */
+            entries: components["schemas"]["EntryEdit"][];
+        };
+        /** CvEntry */
+        CvEntry: {
+            /** Id */
+            id: string;
+            /** Ref */
+            ref: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "experience" | "project";
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle: string;
+            /** Master Index */
+            master_index: number | null;
+            /** Included */
+            included: boolean;
+            /** Stack */
+            stack: string[];
+            /** Stack Original */
+            stack_original: string[];
+            /** Bullets */
+            bullets: components["schemas"]["CvBullet"][];
+        };
+        /**
+         * CvLayout
+         * @description Whether the CV still looks like the master: same page count, nothing sticking out.
+         */
+        CvLayout: {
+            /** Pages */
+            pages: number;
+            /** Master Pages */
+            master_pages: number;
+            /** Fits */
+            fits: boolean;
+            /** Used Pt */
+            used_pt: number | null;
+            /** Free Pt */
+            free_pt: number | null;
+            /** Master Free Pt */
+            master_free_pt: number | null;
+            /** Overfull */
+            overfull: number;
+            /** Master Overfull */
+            master_overfull: number;
+            /** Warnings */
+            warnings: string[];
+        };
         /** Dimension */
         Dimension: {
             /**
@@ -326,6 +537,18 @@ export interface components {
              * @default
              */
             notes: string;
+        };
+        /** EntryEdit */
+        EntryEdit: {
+            /** Id */
+            id: string;
+            /** Included */
+            included?: boolean | null;
+            /**
+             * Bullets
+             * @default []
+             */
+            bullets: components["schemas"]["BulletEdit"][];
         };
         /**
          * Experience
@@ -1150,6 +1373,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latest_cv_jobs__job_id__cv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CvDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tailor_jobs__job_id__cv_post: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CvDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_cv_cv__draft_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CvEdits"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CvDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cv_pdf_cv__draft_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cv_tex_cv__draft_id__tex_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

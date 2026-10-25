@@ -36,9 +36,7 @@ def test_pairwise_accuracy_counts_ties_as_half_and_skips_equal_ratings():
     acc, pairs = ev.pairwise_accuracy([90, 70, 50], [3, 2, 1])
     assert (acc, pairs) == (1.0, 3)
     acc, pairs = ev.pairwise_accuracy([50, 50, 10], [3, 2, 2])
-    assert pairs == 2 and acc == pytest.approx(
-        (0.5 + 1.0) / 2
-    ) 
+    assert pairs == 2 and acc == pytest.approx((0.5 + 1.0) / 2)
     assert ev.pairwise_accuracy([1, 2], [1, 1]) == (None, 0)
 
 

@@ -16,7 +16,7 @@ from app.services.matching import (
     summaries,
     to_out,
 )
-from app.services.profile import latest_version
+from app.services.profile import is_empty, latest_version
 
 router = APIRouter(tags=["matching"], dependencies=[Depends(require_token)])
 
@@ -71,7 +71,7 @@ def run_match(
     profile changed (or `force`); otherwise calls the AI (embeddings + two chat calls)."""
     job = _job(db, job_id)
     version = latest_version(db)
-    if version is None or _is_empty(Profile.model_validate(version.data)):
+    if version is None or is_empty(Profile.model_validate(version.data)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Your profile is empty")
     row = latest_for_job(db, job_id)
     if row is not None and row.profile_version == version.id and not force:
@@ -80,7 +80,3 @@ def run_match(
     cfg = request.app.state.match_config
     fresh = store(db, job, compute_match(db, client, job, version, cfg))
     return to_out(fresh, job, version.id)  # type: ignore[return-value]
-
-
-def _is_empty(profile: Profile) -> bool:
-    return not (profile.experiences or profile.projects or profile.skills or profile.education)

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { send, type JobOut, type MatchSummary } from '../../src/api/protocol';
 import { MatchPanel } from './MatchPanel';
+import { CvPanel } from './CvPanel';
+import { cvFileName } from './cv-format';
 
 type Props = {
   /** Changes whenever a new analysis lands or a job is scored. */
@@ -74,7 +76,12 @@ export function SavedJobs({ refreshKey, onScored }: Props) {
                   ✕
                 </button>
               </div>
-              {open === j.id && <MatchPanel jobId={j.id} onScored={onScored} />}
+              {open === j.id && (
+                <>
+                  <MatchPanel jobId={j.id} onScored={onScored} />
+                  <CvPanel jobId={j.id} fileName={cvFileName(j)} />
+                </>
+              )}
             </li>
           );
         })}

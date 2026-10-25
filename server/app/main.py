@@ -6,8 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from alembic import command
 from app.ai import build_client
-from app.api import ai, health, jobs, matches, profile
-from app.config import SERVER_DIR, load_match_config, settings
+from app.api import ai, cv, health, jobs, matches, profile
+from app.config import SERVER_DIR, load_cv_config, load_match_config, settings
 from app.errors import register_error_handlers
 from app.security import load_or_create_token
 
@@ -23,6 +23,7 @@ async def lifespan(app: FastAPI):
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     app.state.token = load_or_create_token()
     app.state.ai, app.state.ai_config, app.state.ai_reason = build_client()
+    app.state.cv_config = load_cv_config()
     app.state.match_config = load_match_config()  # a bad value stops the server, loudly
     run_migrations()
     yield
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(jobs.router)
     app.include_router(matches.router)
+    app.include_router(cv.router)
     app.include_router(profile.router)
     app.include_router(ai.router)
     return app

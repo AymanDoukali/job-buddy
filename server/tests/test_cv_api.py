@@ -1,0 +1,353 @@
+import shutil
+from pathlib import Path
+
+import pytest
+
+from app.ai.eden import ChatResult
+from app.config import AIConfig, CvConfig, settings
+from app.cv.latex import parse_master
+from app.cv.plan import _RawJudgement, _RawPlan, _Verdict
+from app.matching.llm import JobRequirements
+from tests.test_cv_core import FIXTURE, PROFILE
+from tests.test_matching_api import FakeAI, get, post, save_job
+
+needs_tex = pytest.mark.skipif(shutil.which("xelatex") is None, reason="XeLaTeX is not installed")
+
+JOB = {
+    "description_text": "Nous cherchons un ingénieur IA pour des systèmes RAG et agents en Python.",
+    "language": "fr",
+}
+
+
+class CvFakeAI(FakeAI):
+    """Adds the CV plan and the faithfulness judge to the fake AI of the matching tests."""
+
+    def __init__(self):
+        super().__init__()
+        self.cfg = AIConfig(chat_model="fake/chat", embedding_model="fake/embed")
+        self.judge_says: dict[str, str] = {"Observabilité": "stronger"}
+        self.plan = _RawPlan.model_validate(
+            {
+                "experiences": [
+                    {
+                        "ref": "E1",
+                        "bullets": [
+                            {
+                                "text": "Architecture RAG agentique avec tool calling vers Jira et Microsoft Teams.",
+                                "sources": ["E1.1"],
+                                "priority": 5,
+                            },
+                            {
+                                "text": "Agents pilotant la plateforme avec Kubernetes, 40 % plus rapide.",
+                                "sources": ["E1.2"],
+                                "priority": 4,
+                            },
+                            {
+                                "text": "Observabilité avec Langfuse en production.",
+                                "sources": ["E1.3"],
+                                "priority": 2,
+                            },
+                        ],
+                    },
+                    {
+                        "ref": "E2",
+                        "bullets": [
+                            {
+                                "text": "Chatbot RAG hybride (FAISS + BM25 + RRF) : 18 configurations, 86.7 % de score composite.",
+                                "sources": ["E2.1"],
+                                "priority": 5,
+                            },
+                            {
+                                "text": "Pipelines CI sur GitLab.",
+                                "sources": ["E2.3"],
+                                "priority": 1,
+                            },
+                        ],
+                    },
+                ],
+                "projects": [
+                    {
+                        "ref": "P3",
+                        "stack": ["Python", "spaCy", "Rust"],
+                        "bullets": [
+                            {
+                                "text": "Passerelle locale de détection de données personnelles & spaCy.",
+                                "sources": ["P3.1"],
+                                "priority": 3,
+                            }
+                        ],
+                    },
+                    {
+                        "ref": "P2",
+                        "stack": ["XGBoost", "Python"],
+                        "bullets": [
+                            {
+                                "text": "Ranking ML sur ~490 actions : 18,5 % de rendement annualisé (backtest).",
+                                "sources": ["P2.1"],
+                                "priority": 4,
+                            }
+                        ],
+                    },
+                ],
+            }
+        )
+
+    def chat_json(self, messages, schema, *, model=None, retries=2):
+        self.chat_calls.append(schema)
+        self.prompts.append(" ".join(m["content"] for m in messages))
+        chat = ChatResult("", "fake/chat", 1, 1, 0.002, 1)
+        if schema is JobRequirements:
+            return JobRequirements(required_skills=["Python", "RAG"]), chat
+        if schema is _RawPlan:
+            return self.plan, chat
+        assert schema is _RawJudgement
+        verdicts = []
+        for block in messages[1]["content"].split("\n\n"):
+            bullet_id = block.split("]")[0].lstrip("[")
+            bad = next((v for k, v in self.judge_says.items() if k in block), None)
+            verdicts.append(
+                _Verdict(
+                    id=bullet_id,
+                    verdict=bad or "faithful",
+                    reason="drops the qualifier" if bad else "",
+                )
+            )
+        return _RawJudgement(verdicts=verdicts), chat
+
+
+@pytest.fixture
+def cv_env(client, tmp_path):
+    """A client whose master CV is the test fixture (never the user's own file)."""
+    master = tmp_path / "master" / "cv_master.tex"
+    master.parent.mkdir()
+    master.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    client.app.state.cv_config = CvConfig(
+        master_tex=master, assets_dir=master.parent, max_compiles=12
+    )
+    ai = CvFakeAI()
+    client.app.state.ai = ai
+    client.master = master
+    assert (
+        client.put(
+            "/profile", json=PROFILE.model_dump(mode="json"), headers=client.bearer
+        ).status_code
+        == 200
+    )
+    client.job_id = save_job(client, **JOB)
+    return client, ai
+
+
+def tex_of(client, draft_id):
+    return get(client, f"/cv/{draft_id}/tex").content.decode(
+        "utf-8"
+    )  # exact bytes, no newline changes
+
+
+@needs_tex
+def test_tailoring_replaces_only_experiences_and_projects_and_keeps_the_page(cv_env):
+    client, ai = cv_env
+    r = post(client, f"/jobs/{client.job_id}/cv")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["language"] == "fr" and d["stale"] is False
+    layout = d["layout"]
+    assert layout["fits"] is True and layout["pages"] == layout["master_pages"] == 1
+    assert layout["warnings"] == []
+
+    exp1, exp2 = d["entries"][0], d["entries"][1]
+    assert [e["ref"] for e in d["entries"]] == ["E1", "E2", "P3", "P2"]  # jobs in master order
+    by_id = {b["id"]: b for e in d["entries"] for b in e["bullets"]}
+
+    # A faithful rewording is kept; an invented one is refused and the original wording used.
+    ok = by_id["E1.b1"]
+    assert (ok["verification"], ok["use"]) == ("verified", "tailored")
+    bad = by_id["E1.b2"]
+    assert (bad["verification"], bad["use"]) == ("rejected", "original")
+    assert any("Kubernetes" in p for p in bad["problems"]) and "Kubernetes" in bad["tailored"]
+    assert bad["original"].startswith("Développement d'un système d'agents")
+    # The judge catches what words cannot: a qualifier ("non déployée en production") dropped.
+    judged = by_id["E1.b3"]
+    assert (judged["verification"], judged["use"]) == ("rejected", "original")
+    assert "stronger" in judged["problems"][0] and judged["judge"]
+    assert exp2["bullets"][0]["verification"] == "verified"  # 86.7 == 86,7
+
+    # A project technology that is not the project's own is left out.
+    p3 = d["entries"][2]
+    assert p3["stack"] == ["Python", "spaCy"]
+    assert any("Rust" in n for n in d["notes"])
+
+    # The LaTeX: everything outside the entries is the master's, byte for byte.
+    master = client.master.read_bytes().decode("utf-8")
+    tex = tex_of(client, d["id"])
+    m = parse_master(master)
+    assert tex.startswith(master[: m.experiences[0].start])
+    assert tex.endswith(master[m.projects[-1].end :])
+    assert "Kubernetes" not in tex and "Rust" not in tex
+    assert r"\item Passerelle locale de détection de données personnelles \& spaCy." in tex
+    assert "Small Language Model" not in tex  # not chosen for this job
+    # Unchanged wording is the master's own LaTeX, not a re-typed copy.
+    assert (
+        r"\item Développement d'un système d'agents pilotant la plateforme en langage naturel, "
+        r"avec appel d'outils métiers." in tex
+    )
+
+    pdf = get(client, f"/cv/{d['id']}/pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert exp1["included"] and ai.chat_calls.count(_RawPlan) == 1
+
+
+@needs_tex
+def test_second_request_reuses_the_draft_and_force_makes_a_new_one(cv_env):
+    client, ai = cv_env
+    first = post(client, f"/jobs/{client.job_id}/cv").json()
+    calls = len(ai.chat_calls)
+    again = post(client, f"/jobs/{client.job_id}/cv").json()
+    assert again["id"] == first["id"] and len(ai.chat_calls) == calls  # no AI call, no spend
+    forced = post(client, f"/jobs/{client.job_id}/cv?force=true").json()
+    assert forced["id"] != first["id"]
+    assert get(client, f"/jobs/{client.job_id}/cv").json()["id"] == forced["id"]
+
+
+@needs_tex
+def test_editing_switches_wording_and_recompiles(cv_env):
+    client, _ = cv_env
+    d = post(client, f"/jobs/{client.job_id}/cv").json()
+    before = tex_of(client, d["id"])
+    assert "Architecture RAG agentique" in before
+
+    edits = {
+        "entries": [
+            {"id": "exp-cdd", "bullets": [{"id": "E1.b1", "use": "original"}]},
+            {"id": "exp-alt", "bullets": [{"id": "E2.b2", "included": False}]},
+            {"id": "proj-pii", "included": False},
+        ]
+    }
+    r = client.put(f"/cv/{d['id']}", json=edits, headers=client.bearer)
+    assert r.status_code == 200, r.text
+    after = r.json()
+    assert after["layout"]["fits"] is True
+    tex = tex_of(client, d["id"])
+    assert "Architecture RAG agentique" not in tex  # back to the original wording
+    assert "Évolution du pipeline RAG vers une architecture RAG agentique" in tex
+    assert "Pipelines CI sur GitLab" not in tex and "Passerelle locale" not in tex
+
+
+@needs_tex
+def test_edits_that_break_the_rules_are_refused(cv_env):
+    client, _ = cv_env
+    d = post(client, f"/jobs/{client.job_id}/cv").json()
+
+    def put(body):
+        return client.put(f"/cv/{d['id']}", json=body, headers=client.bearer)
+
+    assert put({"entries": [{"id": "exp-cdd", "included": False}]}).status_code == 422
+    assert put({"entries": [{"id": "nope"}]}).status_code == 422
+    assert (
+        put(
+            {"entries": [{"id": "exp-cdd", "bullets": [{"id": "x", "use": "original"}]}]}
+        ).status_code
+        == 422
+    )
+    # A refused rewrite can never be switched back on.
+    refused = put({"entries": [{"id": "exp-cdd", "bullets": [{"id": "E1.b2", "use": "tailored"}]}]})
+    assert refused.status_code == 422 and "failed its checks" in refused.json()["detail"]
+    every = [{"id": b["id"], "included": False} for b in d["entries"][0]["bullets"]]
+    r = put({"entries": [{"id": "exp-cdd", "bullets": every}]})
+    assert r.status_code == 422 and "at least one bullet" in r.json()["detail"]
+
+
+@needs_tex
+def test_too_much_content_is_trimmed_and_an_oversized_selection_is_reported(cv_env):
+    client, ai = cv_env
+    long = (
+        "Conception d'un chatbot RAG hybride avec FAISS, BM25 et RRF pour des documents internes. "
+        * 2
+    )
+    for _ in range(6):  # many long candidate bullets for the same job
+        ai.plan.experiences[1].bullets.append(
+            ai.plan.experiences[1]
+            .bullets[0]
+            .model_copy(update={"text": long[:230], "priority": 1, "sources": ["E2.1"]})
+        )
+    d = post(client, f"/jobs/{client.job_id}/cv?force=true").json()
+    assert d["layout"]["fits"] and d["layout"]["pages"] == 1
+    # Re-including everything may overflow: it is reported, and the PDF is withheld.
+    ids = [{"id": b["id"], "included": True} for e in d["entries"] for b in e["bullets"]]
+    r = client.put(
+        f"/cv/{d['id']}",
+        json={
+            "entries": [
+                {
+                    "id": e["id"],
+                    "included": True,
+                    "bullets": [{"id": b["id"], "included": True} for b in e["bullets"]],
+                }
+                for e in d["entries"]
+            ]
+        },
+        headers=client.bearer,
+    )
+    assert r.status_code == 200 and ids
+    out = r.json()
+    if not out["layout"]["fits"]:
+        assert get(client, f"/cv/{d['id']}/pdf").status_code == 409
+        assert "Not exportable" in " ".join(out["notes"])
+        assert get(client, f"/cv/{d['id']}/tex").status_code == 200
+
+
+@needs_tex
+def test_stale_when_the_profile_changes_and_files_go_with_the_job(cv_env):
+    client, _ = cv_env
+    d = post(client, f"/jobs/{client.job_id}/cv").json()
+    folder = Path(settings.cv_dir) / str(d["id"])
+    assert (folder / "cv.pdf").is_file() and (folder / "cv.tex").is_file()
+
+    edited = {**PROFILE.model_dump(mode="json"), "summary": "Changed"}
+    assert client.put("/profile", json=edited, headers=client.bearer).status_code == 200
+    assert get(client, f"/jobs/{client.job_id}/cv").json()["stale"] is True
+
+    assert client.delete(f"/jobs/{client.job_id}", headers=client.bearer).status_code == 204
+    assert not folder.exists()
+
+
+# -- problems that need no LaTeX -----------------------------------------------------------------
+def test_no_profile_no_master_and_no_ai_are_explained(client, tmp_path):
+    job = save_job(client, **JOB)
+    client.app.state.ai = CvFakeAI()
+    assert post(client, f"/jobs/{job}/cv").status_code == 409  # empty profile
+
+    client.put("/profile", json=PROFILE.model_dump(mode="json"), headers=client.bearer)
+    client.app.state.cv_config = CvConfig(master_tex=tmp_path / "missing.tex")
+    r = post(client, f"/jobs/{job}/cv")
+    assert r.status_code == 409 and r.json()["error"] == "no-master" and r.json()["hint"]
+
+    assert get(client, f"/jobs/{job}/cv").status_code == 404
+    assert get(client, "/cv/999/pdf").status_code == 404
+    client.app.state.ai = None
+    r = post(client, f"/jobs/{job}/cv")
+    assert r.status_code == 503 and r.json()["error"] == "not-configured"
+
+
+def test_missing_latex_and_missing_photo_are_explained(client, tmp_path):
+    job = save_job(client, **JOB)
+    client.app.state.ai = CvFakeAI()
+    client.put("/profile", json=PROFILE.model_dump(mode="json"), headers=client.bearer)
+    master = tmp_path / "cv_master.tex"
+    source = FIXTURE.read_text(encoding="utf-8").replace(r"\cvphotofalse", r"\cvphototrue")
+    master.write_text(source, encoding="utf-8")
+
+    client.app.state.cv_config = CvConfig(master_tex=master)
+    r = post(client, f"/jobs/{job}/cv")
+    assert r.status_code == 409 and r.json()["error"] == "photo-missing"
+
+    master.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    client.app.state.cv_config = CvConfig(master_tex=master, xelatex="no-such-xelatex-binary")
+    r = post(client, f"/jobs/{job}/cv")
+    assert r.status_code == 503 and r.json()["error"] == "no-latex"
+
+
+def test_endpoints_need_the_token(client):
+    assert client.post("/jobs/1/cv").status_code == 401
+    assert client.put("/cv/1", json={}).status_code == 401
+    assert client.get("/cv/1/pdf").status_code == 401

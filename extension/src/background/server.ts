@@ -13,6 +13,7 @@ export async function api<T>(
   path: string,
   init: RequestInit = {},
   timeoutMs = TIMEOUT_MS,
+  as: 'json' | 'bytes' = 'json',
 ): Promise<ApiResult<T>> {
   const token = await tokenItem.getValue();
   if (!token) return { ok: false, error: 'not-paired' };
@@ -43,7 +44,7 @@ export async function api<T>(
   }
   if (res.status === 204) return { ok: true, data: undefined as T };
   try {
-    return { ok: true, data: await res.json() };
+    return { ok: true, data: (as === 'bytes' ? await res.arrayBuffer() : await res.json()) as T };
   } catch {
     return { ok: false, error: 'http', status: res.status, kind: 'bad-response', detail: 'The server sent an unreadable answer.' };
   }

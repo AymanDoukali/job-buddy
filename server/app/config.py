@@ -39,6 +39,28 @@ class MatchConfig(BaseModel):
         return self
 
 
+class CvConfig(BaseModel):
+    """CV tailoring (config.yaml, section `cv`)."""
+
+    # The master CV (XeLaTeX). Relative paths are from the repository root.
+    master_tex: Path = Path("data/raw/cv_master.tex")
+    # Where the photo and other files the master includes live. Default: next to the master.
+    assets_dir: Path | None = None
+    # Full path of xelatex if it is not on PATH.
+    xelatex: str | None = None
+    timeout_seconds: float = Field(default=90, ge=10, le=600)
+    max_projects: int = Field(default=5, ge=1, le=8)
+    max_compiles: int = Field(default=12, ge=2, le=30)  # safety bound for the fit loop
+
+    def master_path(self) -> Path:
+        return self.master_tex if self.master_tex.is_absolute() else REPO_DIR / self.master_tex
+
+    def assets_path(self) -> Path:
+        if self.assets_dir is None:
+            return self.master_path().parent
+        return self.assets_dir if self.assets_dir.is_absolute() else REPO_DIR / self.assets_dir
+
+
 class Settings(BaseSettings):
     # .env is looked up next to the server code, not in the current directory.
     model_config = SettingsConfigDict(
@@ -66,6 +88,10 @@ class Settings(BaseSettings):
         return f"sqlite:///{self.db_path.as_posix()}"
 
     @property
+    def cv_dir(self) -> Path:
+        return self.data_dir / "cv"
+
+    @property
     def token_path(self) -> Path:
         return self.data_dir / "token.txt"
 
@@ -78,6 +104,11 @@ def load_ai_config(path: Path | None = None) -> AIConfig:
 def load_match_config(path: Path | None = None) -> MatchConfig:
     raw = yaml.safe_load((path or settings.config_path).read_text(encoding="utf-8")) or {}
     return MatchConfig.model_validate(raw.get("match") or {})
+
+
+def load_cv_config(path: Path | None = None) -> CvConfig:
+    raw = yaml.safe_load((path or settings.config_path).read_text(encoding="utf-8")) or {}
+    return CvConfig.model_validate(raw.get("cv") or {})
 
 
 settings = Settings()

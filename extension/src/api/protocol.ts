@@ -7,6 +7,8 @@ export type PingOut = components['schemas']['PingOut'];
 export type Profile = components['schemas']['Profile'];
 export type MatchOut = components['schemas']['MatchOut'];
 export type MatchSummary = components['schemas']['MatchSummary'];
+export type CvDraft = components['schemas']['CvDraft'];
+export type CvEdits = components['schemas']['CvEdits'];
 
 export type ProfileResult = { ok: true; data: ProfileOut } | { ok: false; message: string };
 
@@ -42,7 +44,11 @@ export type Request =
   | { type: 'jobs:delete'; id: number }
   | { type: 'match:get'; jobId: number }
   | { type: 'match:run'; jobId: number; force?: boolean }
-  | { type: 'matches:list' };
+  | { type: 'matches:list' }
+  | { type: 'cv:get'; jobId: number }
+  | { type: 'cv:create'; jobId: number; force?: boolean }
+  | { type: 'cv:update'; draftId: number; edits: CvEdits }
+  | { type: 'cv:file'; draftId: number; kind: 'pdf' | 'tex' };
 
 export type ResponseMap = {
   status: ServerStatus;
@@ -62,6 +68,12 @@ export type ResponseMap = {
   'match:get': { ok: true; match: MatchOut | null } | { ok: false; message: string };
   'match:run': { ok: true; match: MatchOut } | { ok: false; message: string };
   'matches:list': { ok: true; matches: MatchSummary[] } | { ok: false; message: string };
+  /** draft is null when no CV was tailored for this job yet. */
+  'cv:get': { ok: true; draft: CvDraft | null } | { ok: false; message: string };
+  'cv:create': { ok: true; draft: CvDraft } | { ok: false; message: string };
+  'cv:update': { ok: true; draft: CvDraft } | { ok: false; message: string };
+  /** The file as base64 (a service worker cannot make a blob URL); the panel turns it into one. */
+  'cv:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };
 };
 
 export function send<T extends Request>(req: T): Promise<ResponseMap[T['type']]> {

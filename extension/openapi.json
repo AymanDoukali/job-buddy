@@ -387,6 +387,257 @@
         }
       }
     },
+    "/jobs/{job_id}/cv": {
+      "post": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Tailor",
+        "description": "Tailor the master CV to this job (two AI calls). Returns the existing draft when the job,\nthe profile and the master CV are unchanged, unless `force`.",
+        "operationId": "tailor_jobs__job_id__cv_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CvDraft"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Latest Cv",
+        "operationId": "latest_cv_jobs__job_id__cv_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CvDraft"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cv/{draft_id}": {
+      "put": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Edit Cv",
+        "description": "Include/exclude bullets and entries, or switch a bullet between the rewrite and the\noriginal wording. Rebuilds the CV and re-checks that it fits.",
+        "operationId": "edit_cv_cv__draft_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CvEdits"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CvDraft"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cv/{draft_id}/pdf": {
+      "get": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Cv Pdf",
+        "operationId": "cv_pdf_cv__draft_id__pdf_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cv/{draft_id}/tex": {
+      "get": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Cv Tex",
+        "operationId": "cv_tex_cv__draft_id__tex_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/profile": {
       "get": {
         "tags": [
@@ -573,6 +824,45 @@
         ],
         "title": "AIStatus"
       },
+      "BulletEdit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "included": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included"
+          },
+          "use": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tailored",
+                  "original"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "BulletEdit"
+      },
       "Certification": {
         "properties": {
           "id": {
@@ -735,6 +1025,358 @@
         "title": "Coverage",
         "description": "How much of what the job asks for your profile documents. \"Undocumented\" means the profile\ndoes not say, not that you lack the skill."
       },
+      "CvBullet": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "source_texts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Texts"
+          },
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "original_latex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Latex"
+          },
+          "tailored": {
+            "type": "string",
+            "title": "Tailored"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "original"
+            ],
+            "title": "Use"
+          },
+          "included": {
+            "type": "boolean",
+            "title": "Included"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "verification": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "verified",
+              "rejected"
+            ],
+            "title": "Verification"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sources",
+          "source_texts",
+          "original",
+          "original_latex",
+          "tailored",
+          "use",
+          "included",
+          "priority",
+          "verification",
+          "problems",
+          "judge"
+        ],
+        "title": "CvBullet"
+      },
+      "CvDraft": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "profile_version": {
+            "type": "integer",
+            "title": "Profile Version"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CvEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/CvLayout"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "models": {
+            "$ref": "#/components/schemas/Models"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_id",
+          "profile_version",
+          "language",
+          "entries",
+          "layout",
+          "notes",
+          "models",
+          "cost_usd",
+          "created_at",
+          "updated_at",
+          "stale"
+        ],
+        "title": "CvDraft"
+      },
+      "CvEdits": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryEdit"
+            },
+            "type": "array",
+            "title": "Entries",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "CvEdits"
+      },
+      "CvEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "experience",
+              "project"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "type": "string",
+            "title": "Subtitle"
+          },
+          "master_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Index"
+          },
+          "included": {
+            "type": "boolean",
+            "title": "Included"
+          },
+          "stack": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stack"
+          },
+          "stack_original": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stack Original"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/CvBullet"
+            },
+            "type": "array",
+            "title": "Bullets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ref",
+          "kind",
+          "title",
+          "subtitle",
+          "master_index",
+          "included",
+          "stack",
+          "stack_original",
+          "bullets"
+        ],
+        "title": "CvEntry"
+      },
+      "CvLayout": {
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          },
+          "master_pages": {
+            "type": "integer",
+            "title": "Master Pages"
+          },
+          "fits": {
+            "type": "boolean",
+            "title": "Fits"
+          },
+          "used_pt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used Pt"
+          },
+          "free_pt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Pt"
+          },
+          "master_free_pt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Free Pt"
+          },
+          "overfull": {
+            "type": "integer",
+            "title": "Overfull"
+          },
+          "master_overfull": {
+            "type": "integer",
+            "title": "Master Overfull"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pages",
+          "master_pages",
+          "fits",
+          "used_pt",
+          "free_pt",
+          "master_free_pt",
+          "overfull",
+          "master_overfull",
+          "warnings"
+        ],
+        "title": "CvLayout",
+        "description": "Whether the CV still looks like the master: same page count, nothing sticking out."
+      },
       "Dimension": {
         "properties": {
           "key": {
@@ -857,6 +1499,38 @@
           "id"
         ],
         "title": "Education"
+      },
+      "EntryEdit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "included": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/BulletEdit"
+            },
+            "type": "array",
+            "title": "Bullets",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "EntryEdit"
       },
       "Experience": {
         "properties": {

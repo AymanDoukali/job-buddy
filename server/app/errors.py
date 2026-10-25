@@ -19,6 +19,7 @@ from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ai.eden import AIError
+from app.cv.errors import CvError
 
 log = logging.getLogger("app.errors")
 
@@ -30,6 +31,16 @@ AI_STATUS = {
     "network": 504,
     "http": 502,
     "bad-response": 502,
+}
+
+CV_STATUS = {
+    "no-master": 409,
+    "master-unreadable": 409,
+    "master-changed": 409,
+    "photo-missing": 409,
+    "no-latex": 503,
+    "compile-failed": 500,
+    "not-found": 404,
 }
 
 _HTTP_KIND = {
@@ -93,6 +104,10 @@ def register_error_handlers(app: FastAPI) -> None:
             retryable=exc.retryable,
             hint=exc.hint,
         )
+
+    @app.exception_handler(CvError)
+    async def _cv(_: Request, exc: CvError):
+        return error_response(CV_STATUS[exc.kind], exc.message, exc.kind, hint=exc.hint)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException):
