@@ -232,7 +232,7 @@ export function App() {
 
       <details open className="section">
         <summary>Job preferences</summary>
-        <p className="hint">Used to score and filter jobs. Lists: one item per line.</p>
+        <p className="hint">All optional: anything left empty means "no constraint". Used to score and filter jobs. Lists: one item per line.</p>
         <div className="grid">
           <Area label="Target job titles" value={listToLines(prefs.target_titles)} onChange={(v) => set({ preferences: { ...prefs, target_titles: linesToList(v) } })} rows={3} />
           <Area label="Locations" value={listToLines(prefs.locations)} onChange={(v) => set({ preferences: { ...prefs, locations: linesToList(v) } })} rows={3} />
@@ -272,7 +272,6 @@ export function App() {
               <option value="hour">hour</option>
             </select>
           </label>
-          <Field label="Work authorization" placeholder="e.g. EU citizen" value={prefs.work_authorization ?? ''} onChange={(v) => set({ preferences: { ...prefs, work_authorization: v } })} />
           <Field label="Notice period" value={prefs.notice_period ?? ''} onChange={(v) => set({ preferences: { ...prefs, notice_period: v } })} />
           <Area label="Deal-breakers" hint="one per line, e.g. 'on-site 5 days', 'consulting firm'" value={listToLines(prefs.deal_breakers)} onChange={(v) => set({ preferences: { ...prefs, deal_breakers: linesToList(v) } })} rows={3} />
         </div>

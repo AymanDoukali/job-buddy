@@ -88,7 +88,6 @@ class Preferences(BaseModel):
     salary_currency: str = Field(default="EUR", max_length=8)
     salary_period: Literal["hour", "day", "month", "year"] = "year"
     deal_breakers: list[str] = Field(default_factory=list, max_length=30)
-    work_authorization: str = Short
     notice_period: str = Short
 
 

@@ -111,7 +111,6 @@ export function normalizeProfile(raw: unknown): Profile {
       salary_currency: str(prefs.salary_currency) || 'EUR',
       salary_period: (['hour', 'day', 'month', 'year'] as const).find((p) => p === period) ?? 'year',
       deal_breakers: strs(prefs.deal_breakers),
-      work_authorization: str(prefs.work_authorization),
       notice_period: str(prefs.notice_period),
     },
   };

@@ -412,11 +412,6 @@ export interface components {
             /** Deal Breakers */
             deal_breakers?: string[];
             /**
-             * Work Authorization
-             * @default
-             */
-            work_authorization: string;
-            /**
              * Notice Period
              * @default
              */

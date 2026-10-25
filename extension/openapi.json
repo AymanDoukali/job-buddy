@@ -1191,12 +1191,6 @@
             "maxItems": 30,
             "title": "Deal Breakers"
           },
-          "work_authorization": {
-            "type": "string",
-            "maxLength": 300,
-            "title": "Work Authorization",
-            "default": ""
-          },
           "notice_period": {
             "type": "string",
             "maxLength": 300,
