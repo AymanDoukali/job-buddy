@@ -293,7 +293,7 @@ export interface components {
             /** Included */
             included?: boolean | null;
             /** Use */
-            use?: ("tailored" | "original") | null;
+            use?: ("tailored" | "short" | "original") | null;
         };
         /** Certification */
         Certification: {
@@ -377,7 +377,7 @@ export interface components {
              * Use
              * @enum {string}
              */
-            use: "tailored" | "original";
+            use: "tailored" | "short" | "original";
             /** Included */
             included: boolean;
             /** Priority */
@@ -391,6 +391,15 @@ export interface components {
             problems: string[];
             /** Judge */
             judge: string | null;
+            /** Short */
+            short: string | null;
+            /** Short Verification */
+            short_verification: ("unchanged" | "verified" | "rejected") | null;
+            /**
+             * Short Problems
+             * @default []
+             */
+            short_problems: string[];
         };
         /** CvDraft */
         CvDraft: {

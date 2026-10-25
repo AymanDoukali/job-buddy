@@ -34,6 +34,7 @@ class Build:
     missing_glyphs: list[str] = field(default_factory=list)
     error: str | None = None
     pdf: Path | None = None
+    log: str = ""  # TeX's log, for the measuring run (cv/measure.py) to read its numbers from
 
     @property
     def free_pt(self) -> float | None:
@@ -117,4 +118,5 @@ def parse_log(log: str, pdf: Path) -> Build:
             set(re.findall(r"Missing character: There is no (.+?) in font", log))
         ),
         pdf=pdf,
+        log=log,
     )

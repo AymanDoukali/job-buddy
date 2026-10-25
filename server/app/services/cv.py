@@ -18,6 +18,7 @@ from app.cv.compiler import Build, collect_assets, compile_source
 from app.cv.errors import CvError
 from app.cv.facts import build_pool, describe_pool
 from app.cv.latex import MasterCv, parse_master
+from app.cv.optimize import fit_measured
 from app.cv.plan import build_entries, judge, make_plan
 from app.cv.schemas import CvDraft, CvEdits, CvEntry, CvLayout
 from app.matching.llm import extract_requirements
@@ -53,6 +54,7 @@ def baseline(master: MasterCv, master_hash: str, assets: dict[str, Path], cfg: C
         if not built.ok:
             raise CvError("compile-failed", built.error or "The master CV does not compile.")
         built.pdf = None
+        built.log = ""
         _BASELINES[master_hash] = built
     return _BASELINES[master_hash]
 
@@ -215,13 +217,17 @@ def create_draft(
     chat_judge = judge(client, entries, pool, language)
 
     with tempfile.TemporaryDirectory(prefix="cvfit") as work:
-        result = fit(
-            master,
-            entries,
-            lambda src: compile_source(src, Path(work), assets, cfg),
-            base.pages,
-            cfg.max_compiles,
-        )
+
+        def compile_(src: str) -> Build:
+            return compile_source(src, Path(work), assets, cfg)
+
+        def measure_(src: str) -> Build:  # the throwaway measuring document has no probe
+            return compile_source(src, Path(work), assets, cfg, probe=False)
+
+        # Measured selection first; the drop-one-bullet loop only if TeX could not measure.
+        result = fit_measured(
+            master, entries, compile_, measure_, base, cfg.max_compiles, cfg.max_projects
+        ) or fit(master, entries, compile_, base.pages, cfg.max_compiles)
     if not result.build.ok:
         raise CvError("compile-failed", result.build.error or "The tailored CV does not compile.")
     layout = make_layout(result.build, base)
@@ -286,6 +292,10 @@ def apply_edits(
                         422,
                         "That rewrite failed its checks and cannot be used.",
                     )
+                if be.use == "short" and not (
+                    bullet.short and bullet.short_verification == "verified"
+                ):
+                    raise HTTPException(422, "There is no checked one-line version of that bullet.")
                 bullet.use = be.use
     for entry in entries:
         if entry.kind == "experience" and not any(b.included for b in entry.bullets):

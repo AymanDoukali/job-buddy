@@ -48,7 +48,22 @@ export const VERIFICATION_LABEL: Record<Bullet['verification'], string> = {
 
 /** The text that ends up on the CV for a bullet, given what the user has toggled. */
 export function shownText(b: Bullet, use: Bullet['use']): string {
+  if (use === 'short') return b.short ?? b.original;
   return use === 'tailored' ? b.tailored : b.original;
+}
+
+export const USE_LABEL: Record<Bullet['use'], string> = {
+  original: 'Your wording',
+  tailored: 'Rewrite',
+  short: 'One line',
+};
+
+/** The wordings the user may switch a bullet to: a refused rewrite or one-liner is never offered. */
+export function availableUses(b: Bullet): Bullet['use'][] {
+  const uses: Bullet['use'][] = ['original'];
+  if (b.verification === 'verified') uses.push('tailored');
+  if (b.short && b.short_verification === 'verified') uses.push('short');
+  return uses;
 }
 
 /** One line on whether the CV still looks like the master. */

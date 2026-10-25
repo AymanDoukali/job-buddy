@@ -16,6 +16,7 @@ from app.cv.latex import (
     split_items,
     unescape,
 )
+from app.cv.measure import available_uses, build_probes, parse_measures, read_heights
 from app.cv.plan import _RawPlan, build_entries
 from app.cv.schemas import CvBullet, CvEntry
 from app.profile_schema import Profile
@@ -448,3 +449,71 @@ def test_fit_uses_spare_room_for_removed_bullets_and_reverts_when_one_does_not_f
     ok = len(cvbuild.render_cv(master, entries))
     cvbuild.fit(master, entries, _stub(limit=ok + 5, free=60.0), 1, 10)
     assert not entries[1].bullets[-1].included
+
+
+# -- one-line versions and measuring -----------------------------------------------------------------
+def test_a_short_version_is_checked_like_the_rewrite_and_dropped_when_pointless(master):
+    pool = build_pool(PROFILE, master)
+    plan = _RawPlan.model_validate(
+        {
+            "experiences": [
+                {
+                    "ref": "E1",
+                    "bullets": [
+                        {
+                            "text": "Architecture RAG agentique avec tool calling vers Jira et Teams.",
+                            "short": "RAG agentique avec tool calling vers Jira.",
+                            "sources": ["E1.1"],
+                            "priority": 5,
+                        },
+                        {
+                            "text": "Système d'agents pilotant la plateforme en langage naturel.",
+                            "short": "Agents pilotant la plateforme, 40 % plus rapide.",  # invented
+                            "sources": ["E1.2"],
+                            "priority": 4,
+                        },
+                        {
+                            "text": "Intégration de Langfuse pour l'observabilité.",
+                            "short": "Intégration de Langfuse pour l'observabilité (utilisée, non déployée en "
+                            "production) dans toute la plateforme existante.",  # longer
+                            "sources": ["E1.3"],
+                            "priority": 2,
+                        },
+                    ],
+                }
+            ]
+        }
+    )
+    entries, _ = build_entries(pool, plan, 5)
+    ok, bad, longer = entries[0].bullets
+    assert (ok.short, ok.short_verification, ok.short_problems) == (
+        "RAG agentique avec tool calling vers Jira.",
+        "verified",
+        [],
+    )
+    assert bad.short_verification == "rejected" and any("40" in p for p in bad.short_problems)
+    assert longer.short is None and longer.short_verification is None  # not shorter: not offered
+
+
+def test_a_short_use_renders_the_short_text_and_a_refused_one_is_not_offered(master):
+    entries = _entries(master)
+    b = entries[0].bullets[0]
+    b.short, b.short_verification, b.use = "Version courte & nette", "verified", "short"
+    assert r"\item Version courte \& nette" in cvbuild.render_cv(master, entries)
+    assert b.text == "Version courte & nette"
+    assert available_uses(b) == ["original", "short"]
+    b.short_verification = "rejected"
+    assert available_uses(b) == ["original"]
+
+
+def test_probe_document_and_log_reading(master):
+    entries = _entries(master)
+    probes = build_probes(master, entries)
+    assert probes.source.count(r"\end{document}") == 1
+    assert probes.source.index(r"\begin{document}") < probes.source.index("CVM:d1")
+    assert master.source[master.experiences[0].start : master.experiences[0].end] in probes.source
+    log = "\n".join(
+        f"CVM:{key}:{h}pt:{d}pt" for key, (h, d) in {"d1": (8.4, 0.0), "d2": (22.0, 0.0)}.items()
+    )
+    assert parse_measures(log + "\nnoise CVM:bad") == {"d1": (8.4, 0.0), "d2": (22.0, 0.0)}
+    assert read_heights(probes, log) is None  # a missing measurement is never guessed

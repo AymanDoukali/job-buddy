@@ -847,6 +847,7 @@
                 "type": "string",
                 "enum": [
                   "tailored",
+                  "short",
                   "original"
                 ]
               },
@@ -1068,6 +1069,7 @@
             "type": "string",
             "enum": [
               "tailored",
+              "short",
               "original"
             ],
             "title": "Use"
@@ -1106,6 +1108,41 @@
               }
             ],
             "title": "Judge"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "short_verification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unchanged",
+                  "verified",
+                  "rejected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Verification"
+          },
+          "short_problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Short Problems",
+            "default": []
           }
         },
         "type": "object",
@@ -1121,7 +1158,10 @@
           "priority",
           "verification",
           "problems",
-          "judge"
+          "judge",
+          "short",
+          "short_verification",
+          "short_problems"
         ],
         "title": "CvBullet"
       },

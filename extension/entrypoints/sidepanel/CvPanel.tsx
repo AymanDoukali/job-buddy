@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { send, type CvDraft } from '../../src/api/protocol';
 import {
+  USE_LABEL,
   VERIFICATION_LABEL,
+  availableUses,
   emptyPending,
   layoutText,
   pendingCount,
@@ -106,8 +108,8 @@ export function CvPanel({ jobId, fileName }: { jobId: number; fileName: string }
             Tailor my CV for this job
           </button>
           <p className="hint">
-            Keeps your master CV&apos;s layout and page count. Only experiences and projects change: chosen, ordered and
-            reworded from your profile, never invented. The job text and your profile (without name, email, phone) go
+            Keeps your master CV&apos;s layout and page count. Only experiences and projects change: chosen, ordered, shortened
+            and reworded to fit the page from your profile, never invented. The job text and your profile (without name, email, phone) go
             to Eden AI.
           </p>
         </>
@@ -228,6 +230,7 @@ function BulletView(props: {
   const { bullet: b, included, use } = props;
   const refused = b.verification === 'rejected';
   const reworded = b.verification !== 'unchanged' && !refused;
+  const uses = availableUses(b);
   return (
     <li className={included ? '' : 'off'}>
       <label className="cv-bullet">
@@ -236,11 +239,12 @@ function BulletView(props: {
       </label>
       <div className="cv-meta">
         <span className={`tag ${b.verification}`}>{VERIFICATION_LABEL[b.verification]}</span>
-        {reworded && (
-          <button className="link-small" onClick={() => props.onUse(use === 'tailored' ? 'original' : 'tailored')}>
-            {use === 'tailored' ? 'Use my wording' : 'Use the rewrite'}
-          </button>
-        )}
+        {uses.length > 1 &&
+          uses.map((u) => (
+            <button key={u} className="link-small" disabled={u === use} onClick={() => props.onUse(u)}>
+              {USE_LABEL[u]}
+            </button>
+          ))}
         <span className="hint">priority {b.priority}</span>
       </div>
       {refused && (
@@ -255,11 +259,22 @@ function BulletView(props: {
           <div className="quote">Refused: “{b.tailored}”</div>
         </details>
       )}
-      {reworded && (
+      {b.short_verification === 'rejected' && (
+        <details>
+          <summary className="bad-text">Why the one-line version was refused</summary>
+          <ul className="points">
+            {b.short_problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+          <div className="quote">Refused: “{b.short}”</div>
+        </details>
+      )}
+      {(reworded || use === 'short') && (
         <details>
           <summary>What changed</summary>
           <p className="diff">
-            {wordDiff(b.original, b.tailored).map((part, i) => (
+            {wordDiff(b.original, use === 'short' ? shownText(b, use) : b.tailored).map((part, i) => (
               <span key={i} className={`diff-${part.kind}`}>
                 {part.text}{' '}
               </span>

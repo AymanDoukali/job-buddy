@@ -24,10 +24,12 @@ LANGUAGES = {"fr": "French", "en": "English"}
 MAX_BULLETS_EXPERIENCE = 6
 MAX_BULLETS_PROJECT = 3
 MAX_STACK = 7
+SHORT_CHARS = 105  # about one line of the master's layout
 
 
 class _PlanBullet(BaseModel):
     text: str = Field(max_length=500)
+    short: str = Field(default="", max_length=300)  # one-line version; "" = none
     sources: list[str] = Field(min_length=1, max_length=4)
     priority: int = Field(ge=1, le=5)
 
@@ -50,7 +52,7 @@ class _Verdict(BaseModel):
 
 
 class _RawJudgement(BaseModel):
-    verdicts: list[_Verdict] = Field(default_factory=list, max_length=80)
+    verdicts: list[_Verdict] = Field(default_factory=list, max_length=200)
 
 
 _PLAN_SYSTEM = """You tailor a candidate's CV to one job posting by SELECTING, REORDERING and
@@ -61,6 +63,9 @@ facts (E1.2 is fact 2 of entry E1); some are marked [current CV wording].
 Return, for EVERY experience entry (E...) and for the projects (P...) worth showing, the bullets to
 show, most relevant to this posting first. Each bullet has:
 - text: the bullet
+- short: the same bullet in one line (at most {short_chars} characters), keeping its most relevant
+  element and the same facts, qualifiers and figures; the layout uses it when space is short.
+  Leave it empty when the bullet is already that short.
 - sources: the fact ids it is made from (1 to 3, from the same entry)
 - priority: 1 to 5 across the whole CV (5 = essential for this posting, 1 = drop first)
 
@@ -77,7 +82,8 @@ using those facts keeps that.
 Style: the CV's existing style (noun-phrase start such as "Conception d'un ...", "Développement
 de ..."), plain text only (no markdown, no bullet symbols), at most 230 characters per bullet.
 Give each experience up to {max_exp} candidate bullets and each project up to {max_proj}: the
-program keeps as many as fit on one page, lowest priority removed first.
+program measures the real space and keeps the combination of bullets, short versions and projects
+that fits one page and serves this posting best, so priority must reflect relevance to it.
 For each project also return stack: up to {max_stack} technology names taken from that project's
 Skills line or current stack, the most relevant to this posting first. Never invent a tool.
 Projects: return at most {max_projects}, the most relevant first; leave out irrelevant ones.
@@ -123,6 +129,7 @@ def make_plan(
         max_exp=MAX_BULLETS_EXPERIENCE,
         max_proj=MAX_BULLETS_PROJECT,
         max_stack=MAX_STACK,
+        short_chars=SHORT_CHARS,
         max_projects=max_projects,
         language=LANGUAGES.get(language, "French"),
     )
@@ -172,15 +179,18 @@ def _bullets(entry: PoolEntry, planned: list[_PlanBullet], notes: list[str]) -> 
         if primary.latex is not None:
             original = normalize_text(unescape(primary.latex))
         unchanged = _same_text(tailored, original) and len(facts) == 1
-        problems = (
-            []
-            if unchanged
-            else check_bullet(
-                tailored,
-                [f.text for f in facts] + context + [f.text for f in facts if f.latex is not None],
-                entry.skills + entry.stack,
-            )
+        evidence = (
+            [f.text for f in facts] + context + [f.text for f in facts if f.latex is not None]
         )
+        terms = entry.skills + entry.stack
+        problems = [] if unchanged else check_bullet(tailored, evidence, terms)
+        short = normalize_text(pb.short)
+        # A "short" version is only worth offering when it really is shorter than both wordings.
+        if not short or len(short) >= max(len(tailored), len(original)):
+            short = ""
+        elif _same_text(short, tailored) or _same_text(short, original):
+            short = ""
+        short_problems = check_bullet(short, evidence, terms) if short else []
         out.append(
             CvBullet(
                 id=f"{entry.ref}.b{n}",
@@ -195,6 +205,11 @@ def _bullets(entry: PoolEntry, planned: list[_PlanBullet], notes: list[str]) -> 
                 verification="unchanged" if unchanged else ("rejected" if problems else "verified"),
                 problems=problems,
                 judge=None,
+                short=short or None,
+                short_verification=(
+                    None if not short else ("rejected" if short_problems else "verified")
+                ),
+                short_problems=short_problems,
             )
         )
     return out
@@ -284,15 +299,20 @@ def judge(client: EdenClient, entries: list[CvEntry], pool: list[PoolEntry], lan
     by_id = {e.id: e for e in pool}
     items = []
     for entry in entries:
+        src = by_id[entry.id]
+        ctx = [f.text for f in src.facts if f.kind == "context"]
         for b in entry.bullets:
-            if b.verification == "verified":
-                src = by_id[entry.id]
-                ctx = [f.text for f in src.facts if f.kind == "context"]
+            for key, text, verification in (
+                (b.id, b.tailored, b.verification),
+                (f"{b.id}.s", b.short, b.short_verification),
+            ):
+                if verification != "verified" or text is None:
+                    continue
                 items.append(
-                    f"[{b.id}]{' (work is ONGOING)' if src.ongoing else ''}\n"
+                    f"[{key}]{' (work is ONGOING)' if src.ongoing else ''}\n"
                     f"Sources: {' | '.join(b.source_texts)}"
                     + (f"\nContext: {' | '.join(ctx)}" if ctx else "")
-                    + f"\nBullet: {b.tailored}"
+                    + f"\nBullet: {text}"
                 )
     if not items:
         return None
@@ -306,13 +326,21 @@ def judge(client: EdenClient, entries: list[CvEntry], pool: list[PoolEntry], lan
     verdicts = {v.id: v for v in parsed.verdicts}
     for entry in entries:
         for b in entry.bullets:
-            if b.verification != "verified":
-                continue
-            v = verdicts.get(b.id)
-            if v is None or v.verdict != "faithful":
-                # No verdict counts as not verified: an unchecked rewrite is never shown as checked.
-                b.verification = "rejected"
-                b.use = "original"
-                b.judge = (v.reason if v else "The judge gave no verdict.") or v.verdict
-                b.problems = [f"The AI judge: {v.verdict.replace('_', ' ')}" if v else b.judge]
+            if b.verification == "verified":
+                v = verdicts.get(b.id)
+                if v is None or v.verdict != "faithful":
+                    # No verdict counts as not verified: an unchecked rewrite is never "checked".
+                    b.verification = "rejected"
+                    b.use = "original"
+                    b.judge = (v.reason if v else "The judge gave no verdict.") or v.verdict
+                    b.problems = [f"The AI judge: {v.verdict.replace('_', ' ')}" if v else b.judge]
+            if b.short_verification == "verified":
+                v = verdicts.get(f"{b.id}.s")
+                if v is None or v.verdict != "faithful":
+                    b.short_verification = "rejected"
+                    b.short_problems = [
+                        f"The AI judge: {v.verdict.replace('_', ' ')}"
+                        if v
+                        else "The judge gave no verdict."
+                    ]
     return chat

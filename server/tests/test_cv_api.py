@@ -351,3 +351,76 @@ def test_endpoints_need_the_token(client):
     assert client.post("/jobs/1/cv").status_code == 401
     assert client.put("/cv/1", json={}).status_code == 401
     assert client.get("/cv/1/pdf").status_code == 401
+
+
+# -- measured layout -------------------------------------------------------------------------------
+def _crowd_profile_and_plan(client, ai, count=7, free_pt=60):
+    """A profile whose second job has many strong facts, all planned at top priority, and a master
+    whose page has only about `free_pt` to spare (a spacer fills the rest)."""
+    words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india"]
+    profile = PROFILE.model_dump(mode="json")
+    profile["experiences"][1]["bullets"] = [
+        f"Développement du module {words[i]} de traitement de documents avec Python et FAISS, "
+        "intégré au pipeline existant pour les recherches internes des équipes métiers."
+        for i in range(count)
+    ]
+    assert client.put("/profile", json=profile, headers=client.bearer).status_code == 200
+    plan = ai.plan.model_dump()
+    plan["experiences"][1]["bullets"] = [
+        {
+            "text": profile["experiences"][1]["bullets"][i],
+            "short": f"Module {words[i]} de traitement de documents avec Python et FAISS.",
+            "sources": [f"E2.{i + 1}"],
+            "priority": 5,
+        }
+        for i in range(count)
+    ]
+    ai.plan = type(ai.plan).model_validate(plan)
+
+    source = client.master.read_text(encoding="utf-8")
+    spacer = 322 - free_pt  # the fixture leaves about 322 pt free on its page
+    tight = source.replace("\\end{document}", "\\vspace*{" + f"{spacer}pt" + "}\n\\end{document}")
+    client.master.write_text(tight, encoding="utf-8")
+    return words
+
+
+@needs_tex
+def test_measured_layout_fits_in_few_compiles_and_shortens_to_keep_strong_bullets(cv_env):
+    client, ai = cv_env
+    words = _crowd_profile_and_plan(client, ai, count=8, free_pt=40)
+    d = post(client, f"/jobs/{client.job_id}/cv?force=true").json()
+    assert d["layout"]["fits"] and d["layout"]["pages"] == 1
+    note = next(n for n in d["notes"] if n.startswith("Layout:"))
+    compiles = int(note.split("measured, ")[1].split(" compile")[0])
+    assert compiles <= 3  # was up to a dozen with the drop-one-bullet loop
+
+    exp2 = d["entries"][1]
+    shown = [b for b in exp2["bullets"] if b["included"]]
+    assert len(shown) >= 5 and exp2["included"]
+    assert any(b["use"] == "short" for b in shown)  # one-line versions make room for more
+    tex = tex_of(client, d["id"])
+    short_texts = [b["short"] for b in shown if b["use"] == "short"]
+    assert all(t in tex for t in short_texts)
+    assert sum(w in tex for w in words) >= 3
+    assert d["layout"]["free_pt"] is not None and d["layout"]["free_pt"] < 30  # the page is used
+
+
+@needs_tex
+def test_a_short_version_can_be_chosen_in_the_panel_and_a_refused_one_cannot(cv_env):
+    client, ai = cv_env
+    _crowd_profile_and_plan(client, ai, count=4)
+    ai.judge_says["module bravo"] = "adds_claim"
+    ai.plan.experiences[1].bullets[1].short = "Module bravo de traitement avec Python."
+    d = post(client, f"/jobs/{client.job_id}/cv?force=true").json()
+    by_id = {b["id"]: b for e in d["entries"] for b in e["bullets"]}
+    good, refused = by_id["E2.b1"], by_id["E2.b2"]
+    assert good["short_verification"] == "verified" and refused["short_verification"] == "rejected"
+
+    def put(body):
+        return client.put(f"/cv/{d['id']}", json=body, headers=client.bearer)
+
+    bad = put({"entries": [{"id": "exp-alt", "bullets": [{"id": "E2.b2", "use": "short"}]}]})
+    assert bad.status_code == 422 and "one-line version" in bad.json()["detail"]
+    ok = put({"entries": [{"id": "exp-alt", "bullets": [{"id": "E2.b1", "use": "short"}]}]})
+    assert ok.status_code == 200, ok.text
+    assert good["short"] in tex_of(client, d["id"])

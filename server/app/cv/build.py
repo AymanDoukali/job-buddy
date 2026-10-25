@@ -34,10 +34,17 @@ MIN_FILL_PT = 11.0  # less blank space than one line: nothing more can be added
 MAX_FILL_TRIES = 3
 
 
+def variant_latex(b: CvBullet, use: str) -> str:
+    """The LaTeX of one wording of a bullet: the master's own text when it is the original."""
+    if use == "original":
+        return b.original_latex if b.original_latex is not None else escape(b.original)
+    if use == "short" and b.short is not None:
+        return escape(b.short)
+    return escape(b.tailored)
+
+
 def item_latex(b: CvBullet) -> str:
-    if b.use == "original" and b.original_latex is not None:
-        return b.original_latex
-    return escape(b.original if b.use == "original" else b.tailored)
+    return variant_latex(b, b.use)
 
 
 def _included(entry: CvEntry) -> list[CvBullet]:
@@ -89,8 +96,7 @@ def entry_cost(entry: CvEntry) -> int:
     header = 3
     if entry.kind == "project" and len(" · ".join(entry.stack)) > 95:
         header += 1
-    return header + sum(_lines(b.original if b.use == "original" else b.tailored)
-                        for b in _included(entry))  # fmt: skip
+    return header + sum(_lines(b.text) for b in _included(entry))
 
 
 def master_budget(master: MasterCv) -> int:

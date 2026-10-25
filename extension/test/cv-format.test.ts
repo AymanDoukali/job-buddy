@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  availableUses,
   cvFileName,
   emptyPending,
   layoutText,
   pendingCount,
+  shownText,
   toEdits,
   wordDiff,
 } from '../entrypoints/sidepanel/cv-format';
@@ -72,5 +74,30 @@ describe('layout and names', () => {
       'CV-Societe-Generale-Ingenieur-IA-ML-H-F',
     );
     expect(cvFileName({ company: null, title: '???' })).toBe('CV-job');
+  });
+});
+
+describe('wordings of a bullet', () => {
+  const bullet = {
+    original: 'my words',
+    tailored: 'rewritten words',
+    short: 'short words',
+    verification: 'verified',
+    short_verification: 'verified',
+  } as Parameters<typeof availableUses>[0];
+
+  it('shows the text of the chosen wording', () => {
+    expect(shownText(bullet, 'original')).toBe('my words');
+    expect(shownText(bullet, 'tailored')).toBe('rewritten words');
+    expect(shownText(bullet, 'short')).toBe('short words');
+  });
+
+  it('never offers a refused rewrite or a refused one-line version', () => {
+    expect(availableUses(bullet)).toEqual(['original', 'tailored', 'short']);
+    expect(availableUses({ ...bullet, verification: 'rejected' })).toEqual(['original', 'short']);
+    expect(availableUses({ ...bullet, short_verification: 'rejected' })).toEqual(['original', 'tailored']);
+    expect(availableUses({ ...bullet, verification: 'unchanged', short: null, short_verification: null })).toEqual([
+      'original',
+    ]);
   });
 });

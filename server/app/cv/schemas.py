@@ -20,15 +20,22 @@ class CvBullet(Out):
     original: str  # the wording used if the rewrite is not (the first source, CV wording if any)
     original_latex: str | None  # the master's own LaTeX for it, when it is on the CV today
     tailored: str  # the AI's rewrite
-    use: Literal["tailored", "original"]
+    use: Literal["tailored", "short", "original"]
     included: bool
     priority: int  # 5 = essential for this posting, 1 = first to go when space is short
     verification: Verification
     problems: list[str]
     judge: str | None  # the AI judge's reason when it refused the rewrite
+    # A one-line version of the same bullet, offered to the layout when space is short. It is
+    # checked exactly like the rewrite: None = there is none.
+    short: str | None = None
+    short_verification: Verification | None = None
+    short_problems: list[str] = []
 
     @property
     def text(self) -> str:
+        if self.use == "short" and self.short is not None:
+            return self.short
         return self.tailored if self.use == "tailored" else self.original
 
 
@@ -78,7 +85,7 @@ class CvDraft(Out):
 class BulletEdit(BaseModel):
     id: str
     included: bool | None = None
-    use: Literal["tailored", "original"] | None = None
+    use: Literal["tailored", "short", "original"] | None = None
 
 
 class EntryEdit(BaseModel):
