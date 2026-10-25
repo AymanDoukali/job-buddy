@@ -92,6 +92,11 @@ class Settings(BaseSettings):
         return self.data_dir / "cv"
 
     @property
+    def master_dir(self) -> Path:
+        """The master CV (and its photo) imported in the profile editor."""
+        return self.data_dir / "cv_master"
+
+    @property
     def token_path(self) -> Path:
         return self.data_dir / "token.txt"
 

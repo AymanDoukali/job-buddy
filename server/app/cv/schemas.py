@@ -66,6 +66,31 @@ class CvLayout(Out):
     warnings: list[str]
 
 
+class MasterInfo(Out):
+    """The master CV tailoring uses, and what was found in it (profile editor, Master CV)."""
+
+    source: Literal["uploaded", "config", "none"]  # config = the path in config.yaml
+    filename: str | None
+    updated_at: datetime | None
+    experiences: int  # \cvexperience entries found
+    projects: int  # \cvproject entries found
+    photo_file: str | None  # the photo the master asks for, if it is switched on
+    photo_present: bool
+    assets: list[str]  # files imported next to the master
+    # Master experiences whose dates match none of the profile's experiences (they are skipped).
+    unmatched_dates: list[str]
+    compiles: bool | None  # None = not checked (no LaTeX, or the photo is missing)
+    pages: int | None
+    free_pt: float | None
+    warnings: list[str]
+
+
+class MasterUpload(BaseModel):
+    tex: str | None = None  # None = only add or replace files (e.g. the photo)
+    filename: str | None = None
+    assets: dict[str, str] = {}  # file name -> base64
+
+
 class CvDraft(Out):
     id: int
     job_id: int

@@ -205,6 +205,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cv-master": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Master
+         * @description The master CV tailoring uses and what was found in it (no LaTeX run).
+         */
+        get: operations["get_master_cv_master_get"];
+        /**
+         * Put Master
+         * @description Import the master .tex and/or its photo. It is checked first; a master that does not parse
+         *     or compile is refused and the previous one stays.
+         */
+        put: operations["put_master_cv_master_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profile": {
         parameters: {
             query?: never;
@@ -812,6 +837,55 @@ export interface components {
              * @default
              */
             url: string;
+        };
+        /**
+         * MasterInfo
+         * @description The master CV tailoring uses, and what was found in it (profile editor, Master CV).
+         */
+        MasterInfo: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "uploaded" | "config" | "none";
+            /** Filename */
+            filename: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Experiences */
+            experiences: number;
+            /** Projects */
+            projects: number;
+            /** Photo File */
+            photo_file: string | null;
+            /** Photo Present */
+            photo_present: boolean;
+            /** Assets */
+            assets: string[];
+            /** Unmatched Dates */
+            unmatched_dates: string[];
+            /** Compiles */
+            compiles: boolean | null;
+            /** Pages */
+            pages: number | null;
+            /** Free Pt */
+            free_pt: number | null;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** MasterUpload */
+        MasterUpload: {
+            /** Tex */
+            tex?: string | null;
+            /** Filename */
+            filename?: string | null;
+            /**
+             * Assets
+             * @default {}
+             */
+            assets: {
+                [key: string]: string;
+            };
         };
         /** MatchOut */
         MatchOut: {
@@ -1543,6 +1617,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_master_cv_master_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterInfo"];
+                };
+            };
+        };
+    };
+    put_master_cv_master_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterInfo"];
                 };
             };
             /** @description Validation Error */

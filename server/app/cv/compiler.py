@@ -54,6 +54,8 @@ def collect_assets(master: MasterCv, cfg: CvConfig) -> dict[str, Path]:
     """The files the master includes (its photo), looked up next to it. Missing ones fail early."""
     assets: dict[str, Path] = {}
     if master.photo_on and master.photo_file:
+        if Path(master.photo_file).name != master.photo_file:
+            raise CvError("photo-missing", "The photo must be a file name, not a path.")
         path = cfg.assets_path() / master.photo_file
         if not path.is_file():
             raise CvError("photo-missing", f"The photo {master.photo_file} was not found.")

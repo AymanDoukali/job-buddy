@@ -10,6 +10,7 @@ import {
   type Profile,
 } from '../../src/profile/model';
 import { Area, EndMonth, Field, ListSection } from './fields';
+import { MasterCv } from './MasterCv';
 
 const MODES = ['onsite', 'hybrid', 'remote'] as const;
 const MODE_LABEL = { onsite: 'On site', hybrid: 'Hybrid', remote: 'Remote' };
@@ -103,6 +104,8 @@ export function App() {
         This is your single source of truth: job matching and CV tailoring only ever use what is here. Tailored CVs
         can reorder and reword it, never add to it.
       </p>
+
+      <MasterCv />
 
       <details open className="section">
         <summary>Identity</summary>

@@ -3,6 +3,7 @@ import type {
   AIStatus,
   CvDraft,
   JobOut,
+  MasterInfo,
   MatchOut,
   MatchSummary,
   PingOut,
@@ -129,6 +130,15 @@ async function handle(req: Request) {
         mime: req.kind === 'pdf' ? 'application/pdf' : 'application/x-tex',
         filename: `CV-${req.draftId}.${req.kind}`,
       };
+    }
+    case 'master:get': {
+      const res = await api<MasterInfo>('/cv-master');
+      return res.ok ? { ok: true, info: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'master:put': {
+      const body = JSON.stringify({ tex: req.tex ?? null, filename: req.filename ?? null, assets: req.assets ?? {} });
+      const res = await api<MasterInfo>('/cv-master', { method: 'PUT', body }, CV_EDIT_TIMEOUT_MS);
+      return res.ok ? { ok: true, info: res.data } : { ok: false, message: formatFailure(res) };
     }
     case 'matches:list': {
       const res = await api<MatchSummary[]>('/matches?limit=20');

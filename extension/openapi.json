@@ -638,6 +638,78 @@
         }
       }
     },
+    "/cv-master": {
+      "get": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Get Master",
+        "description": "The master CV tailoring uses and what was found in it (no LaTeX run).",
+        "operationId": "get_master_cv_master_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Put Master",
+        "description": "Import the master .tex and/or its photo. It is checked first; a master that does not parse\nor compile is refused and the previous one stays.",
+        "operationId": "put_master_cv_master_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasterUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/profile": {
       "get": {
         "tags": [
@@ -2354,6 +2426,173 @@
         },
         "type": "object",
         "title": "Link"
+      },
+      "MasterInfo": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "uploaded",
+              "config",
+              "none"
+            ],
+            "title": "Source"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "experiences": {
+            "type": "integer",
+            "title": "Experiences"
+          },
+          "projects": {
+            "type": "integer",
+            "title": "Projects"
+          },
+          "photo_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo File"
+          },
+          "photo_present": {
+            "type": "boolean",
+            "title": "Photo Present"
+          },
+          "assets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assets"
+          },
+          "unmatched_dates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unmatched Dates"
+          },
+          "compiles": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compiles"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "free_pt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Pt"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "filename",
+          "updated_at",
+          "experiences",
+          "projects",
+          "photo_file",
+          "photo_present",
+          "assets",
+          "unmatched_dates",
+          "compiles",
+          "pages",
+          "free_pt",
+          "warnings"
+        ],
+        "title": "MasterInfo",
+        "description": "The master CV tailoring uses, and what was found in it (profile editor, Master CV)."
+      },
+      "MasterUpload": {
+        "properties": {
+          "tex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tex"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "assets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Assets",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "title": "MasterUpload"
       },
       "MatchOut": {
         "properties": {

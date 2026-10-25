@@ -9,6 +9,7 @@ export type MatchOut = components['schemas']['MatchOut'];
 export type MatchSummary = components['schemas']['MatchSummary'];
 export type CvDraft = components['schemas']['CvDraft'];
 export type CvEdits = components['schemas']['CvEdits'];
+export type MasterInfo = components['schemas']['MasterInfo'];
 
 export type ProfileResult = { ok: true; data: ProfileOut } | { ok: false; message: string };
 
@@ -48,7 +49,9 @@ export type Request =
   | { type: 'cv:get'; jobId: number }
   | { type: 'cv:create'; jobId: number; force?: boolean }
   | { type: 'cv:update'; draftId: number; edits: CvEdits }
-  | { type: 'cv:file'; draftId: number; kind: 'pdf' | 'tex' };
+  | { type: 'cv:file'; draftId: number; kind: 'pdf' | 'tex' }
+  | { type: 'master:get' }
+  | { type: 'master:put'; tex?: string; filename?: string; assets?: Record<string, string> };
 
 export type ResponseMap = {
   status: ServerStatus;
@@ -74,6 +77,8 @@ export type ResponseMap = {
   'cv:update': { ok: true; draft: CvDraft } | { ok: false; message: string };
   /** The file as base64 (a service worker cannot make a blob URL); the panel turns it into one. */
   'cv:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };
+  'master:get': { ok: true; info: MasterInfo } | { ok: false; message: string };
+  'master:put': { ok: true; info: MasterInfo } | { ok: false; message: string };
 };
 
 export function send<T extends Request>(req: T): Promise<ResponseMap[T['type']]> {

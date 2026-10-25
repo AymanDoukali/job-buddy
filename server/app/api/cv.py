@@ -17,6 +17,7 @@ from app.services.cv import (
     safe_filename,
     to_draft,
 )
+from app.services.master import effective_config
 from app.services.profile import is_empty, latest_version
 
 router = APIRouter(tags=["cv"], dependencies=[Depends(require_token)])
@@ -43,7 +44,7 @@ def _version(db: Session) -> int:
 
 def _master_hash(request: Request) -> str | None:
     try:
-        return load_master(request.app.state.cv_config)[1]
+        return load_master(effective_config(request.app.state.cv_config))[1]
     except CvError:
         return None  # reported when the user acts on the draft
 
@@ -62,7 +63,8 @@ def tailor(
     version = latest_version(db)
     if version is None or is_empty(Profile.model_validate(version.data)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Your profile is empty")
-    return create_draft(db, client, job, version, request.app.state.cv_config, force)
+    cfg = effective_config(request.app.state.cv_config)
+    return create_draft(db, client, job, version, cfg, force)
 
 
 @router.get("/jobs/{job_id}/cv", response_model=CvDraft)
@@ -82,7 +84,8 @@ def edit_cv(
     original wording. Rebuilds the CV and re-checks that it fits."""
     rec = _record(db, draft_id)
     job = _job(db, rec.job_id)
-    return apply_edits(db, rec, job, edits, _version(db), request.app.state.cv_config)
+    cfg = effective_config(request.app.state.cv_config)
+    return apply_edits(db, rec, job, edits, _version(db), cfg)
 
 
 def _file(rec: CvDraftRecord, name: str) -> bytes:
