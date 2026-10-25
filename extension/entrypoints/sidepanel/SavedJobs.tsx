@@ -4,10 +4,12 @@ import { send, type JobOut } from '../../src/api/protocol';
 /** Recently saved jobs; `refreshKey` changes whenever a new analysis lands. */
 export function SavedJobs({ refreshKey }: { refreshKey: number }) {
   const [jobs, setJobs] = useState<JobOut[] | null>(null);
+  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     const res = await send({ type: 'jobs:list' });
     setJobs(res.ok ? res.jobs : null);
+    setError(res.ok ? '' : res.message);
   }, []);
 
   useEffect(() => {
@@ -15,14 +17,16 @@ export function SavedJobs({ refreshKey }: { refreshKey: number }) {
   }, [load, refreshKey]);
 
   const remove = async (id: number) => {
-    await send({ type: 'jobs:delete', id });
-    await load();
+    const res = await send({ type: 'jobs:delete', id });
+    if (!res.ok) setError(res.message);
+    else await load();
   };
 
-  if (!jobs) return null;
+  if (!jobs) return error ? <p className="warn-box">{error}</p> : null;
   return (
     <section>
       <h2>Saved jobs ({jobs.length})</h2>
+      {error && <p className="warn-box">{error}</p>}
       {jobs.length === 0 && <p className="hint">Nothing yet. Open a job page and click Analyze.</p>}
       <ul className="jobs">
         {jobs.map((j) => (

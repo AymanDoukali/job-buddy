@@ -5,8 +5,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from alembic import command
-from app.api import health, jobs, profile
+from app.ai import build_client
+from app.api import ai, health, jobs, profile
 from app.config import SERVER_DIR, settings
+from app.errors import register_error_handlers
 from app.security import load_or_create_token
 
 
@@ -20,6 +22,7 @@ def run_migrations() -> None:
 async def lifespan(app: FastAPI):
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     app.state.token = load_or_create_token()
+    app.state.ai, app.state.ai_config, app.state.ai_reason = build_client()
     run_migrations()
     yield
 
@@ -38,9 +41,11 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(jobs.router)
     app.include_router(profile.router)
+    app.include_router(ai.router)
     return app
 
 

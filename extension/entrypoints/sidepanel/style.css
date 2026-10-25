@@ -25,3 +25,5 @@ details pre { white-space: pre-wrap; font: inherit; font-size: 12px; max-height:
 .jobs { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .jobs li { display: flex; justify-content: space-between; gap: 8px; align-items: start; font-size: 13px; }
 textarea { width: 100%; box-sizing: border-box; font-size: 11px; }
+.ok-text { color: #1a9e4b; }
+.bad-text { color: #d93025; }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { send, type Analysis, type ServerStatus } from '../../src/api/protocol';
 import { analysisItem } from '../../src/api/storage';
 import { JobCard } from './JobCard';
+import { AiConnection } from './AiConnection';
 import { Debug } from './Debug';
 import { SavedJobs } from './SavedJobs';
 
@@ -12,6 +13,7 @@ function describe(s: ServerStatus | null): { tone: 'ok' | 'warn' | 'bad' | 'idle
   if (s.server === 'down') return { tone: 'bad', text: 'Server not reachable' };
   if (s.auth === 'ok') return { tone: 'ok', text: `Server connected (v${s.version})` };
   if (s.auth === 'invalid') return { tone: 'warn', text: 'Server is up, but the token was rejected' };
+  if (s.auth === 'error') return { tone: 'bad', text: 'Server is up but returned an error' };
   return { tone: 'warn', text: 'Server is up, not paired yet' };
 }
 
@@ -94,7 +96,7 @@ export function App() {
   };
 
   const { tone, text } = describe(status);
-  const showPairing = status?.server === 'up' && status.auth !== 'ok';
+  const showPairing = status?.server === 'up' && (status.auth === 'none' || status.auth === 'invalid');
   const paired = status?.auth === 'ok';
   const shown = analysis && analysis.tabId === tabId ? analysis : null;
 
@@ -104,6 +106,8 @@ export function App() {
       <p className={`status ${tone}`} role="status">
         <span className="dot" /> {text}
       </p>
+
+      {status?.auth === 'error' && status.problem && <p className="warn-box">{status.problem}</p>}
 
       {status?.server === 'down' && (
         <p className="hint">
@@ -145,6 +149,7 @@ export function App() {
             Edit profile
           </button>
           <SavedJobs refreshKey={analysis?.at ?? 0} />
+          <AiConnection />
           <Debug tabId={tabId} />
           <button className="secondary" onClick={unpair}>
             Unpair

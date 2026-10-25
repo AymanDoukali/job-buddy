@@ -1,20 +1,12 @@
-import type { JobOut, ProfileOut, ProfileResult, Request } from '../src/api/protocol';
+import type { Analysis, AIStatus, JobOut, PingOut, ProfileOut, ProfileResult, Request } from '../src/api/protocol';
 import { analysisItem, tokenItem } from '../src/api/storage';
 import { analyzeTab } from '../src/background/analyze';
+import { formatFailure } from '../src/background/errors';
 import { api, checkStatus } from '../src/background/server';
 
 async function profileCall(path: string, init?: RequestInit): Promise<ProfileResult> {
   const res = await api<ProfileOut>(path, init);
-  if (res.ok) return { ok: true, data: res.data };
-  const message =
-    res.error === 'not-paired' || res.error === 'unauthorized'
-      ? 'Pair the extension with the server first (toolbar icon).'
-      : res.error === 'down'
-        ? 'The local server is not running.'
-        : res.status === 422
-          ? 'The server rejected the profile: check dates (YYYY-MM) and field lengths.'
-          : `Server error (HTTP ${res.status}).`;
-  return { ok: false, message };
+  return res.ok ? { ok: true, data: res.data } : { ok: false, message: formatFailure(res) };
 }
 
 async function handle(req: Request) {
@@ -43,14 +35,40 @@ async function handle(req: Request) {
       return profileCall('/profile');
     case 'profile:save':
       return profileCall('/profile', { method: 'PUT', body: JSON.stringify(req.profile) });
+    case 'ai:status': {
+      const res = await api<AIStatus>('/ai/status');
+      return res.ok ? { ok: true, data: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'ai:ping': {
+      // Two real model calls: allow far longer than a local request.
+      const res = await api<PingOut>('/ai/ping', { method: 'POST' }, 40_000);
+      return res.ok ? { ok: true, data: res.data } : { ok: false, message: formatFailure(res) };
+    }
     case 'jobs:list': {
       const res = await api<JobOut[]>('/jobs?limit=20');
-      return res.ok ? { ok: true, jobs: res.data } : { ok: false };
+      return res.ok ? { ok: true, jobs: res.data } : { ok: false, message: formatFailure(res) };
     }
     case 'jobs:delete': {
       const res = await api<void>(`/jobs/${req.id}`, { method: 'DELETE' });
-      return { ok: res.ok };
+      return res.ok ? { ok: true } : { ok: false, message: formatFailure(res) };
     }
+  }
+}
+
+/** Last resort: a bug in a handler must still produce an answer of the right shape, never a hang. */
+function failsafe(req: Request, e: unknown) {
+  console.error('Job Buddy background error:', e);
+  const message = 'Unexpected error in the extension. Reload it at chrome://extensions and try again.';
+  switch (req.type) {
+    case 'status':
+    case 'pair':
+      return { server: 'down', auth: 'none' };
+    case 'analyze':
+      return { tabId: req.tabId, at: Date.now(), state: 'error', code: 'server-error', message } satisfies Analysis;
+    case 'unpair':
+      return { ok: true };
+    default:
+      return { ok: false, message };
   }
 }
 
@@ -72,7 +90,9 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onMessage.addListener((req: Request, _sender, sendResponse) => {
-    handle(req).then(sendResponse);
+    handle(req)
+      .catch((e) => failsafe(req, e))
+      .then(sendResponse);
     return true; // keep the channel open for the async response
   });
 });

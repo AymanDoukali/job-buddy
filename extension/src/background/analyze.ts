@@ -1,6 +1,7 @@
 import type { ExtractOutcome } from '../extractors';
 import type { Analysis, JobOut } from '../api/protocol';
 import { analysisItem } from '../api/storage';
+import { formatFailure } from './errors';
 import { api } from './server';
 
 type Saved = { job: JobOut; created: boolean };
@@ -37,11 +38,12 @@ export async function analyzeTab(tabId: number): Promise<Analysis> {
 
   const res = await api<Saved>('/jobs', { method: 'POST', body: JSON.stringify(outcome.job) });
   if (res.ok) return done({ state: 'saved', job: res.data.job, created: res.data.created });
+  const message = formatFailure(res);
   if (res.error === 'not-paired' || res.error === 'unauthorized') {
-    return done({ state: 'error', code: 'not-paired', message: 'Pair the extension with the server first.' });
+    return done({ state: 'error', code: 'not-paired', message });
   }
-  if (res.error === 'down') {
-    return done({ state: 'error', code: 'server-down', message: 'The local server is not running.' });
+  if (res.error === 'down' || res.error === 'timeout') {
+    return done({ state: 'error', code: 'server-down', message });
   }
-  return done({ state: 'error', code: 'server-error', message: `The server refused the job (HTTP ${res.status}).` });
+  return done({ state: 'error', code: 'server-error', message });
 }

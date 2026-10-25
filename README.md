@@ -36,5 +36,9 @@ On a job page, click the toolbar icon (or **Analyze this page** in the panel): t
 
 Fill in your profile (the panel's **Edit profile** button opens a full-page editor): experience, projects, skills and job preferences. Matching and CV tailoring only ever use what is there. JSON import/export is built in.
 
+## AI (Eden AI)
+
+Models are set in `server/config.yaml` (`provider/model` naming); the key goes in `server/.env` as `EDENAI_API_KEY` (git-ignored, see `.env.example`). Restart the server after changing either. In the side panel, **AI connection → Test AI connection** sends one word to each model to check the key and the models.
+
 Tests: `cd extension && npm test` (extractors, run against HTML fixtures in `extension/test/fixtures`).
 After changing the server API: `cd extension && npm run gen:api` regenerates the TypeScript types.

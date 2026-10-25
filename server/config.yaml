@@ -1,0 +1,12 @@
+# Job Buddy server configuration. No secrets here: the Eden AI key is read from the
+# EDENAI_API_KEY environment variable (server/.env, which is git-ignored).
+#
+# Models use Eden AI's "provider/model" naming.
+
+ai:
+  base_url: https://api.edenai.run/v3
+  chat_model: azure/gpt-4o-mini
+  embedding_model: ovhcloud/Qwen3-Embedding-8B
+  timeout_seconds: 60
+  max_retries: 2          # transport retries (429 / 5xx / network), done by the OpenAI SDK
+  structured_mode: json   # how Instructor asks for JSON: json | md_json | tools

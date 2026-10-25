@@ -11,6 +11,8 @@ from app.main import create_app
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
     monkeypatch.setattr(settings, "extension_id", "")
+    # Never let the suite pick up the real key from server/.env: tests must not call Eden AI.
+    monkeypatch.setattr(settings, "edenai_api_key", "")
     app = create_app()
     with TestClient(app) as c:  # lifespan creates the token and migrates the tmp DB
         engine = make_engine(settings.db_url)

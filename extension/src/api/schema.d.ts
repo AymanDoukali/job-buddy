@@ -107,10 +107,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status
+         * @description Which models are configured. Never returns the API key.
+         */
+        get: operations["status_ai_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ping
+         * @description Tiny real call to each model (one word in, one word out) to check the key and the models.
+         */
+        post: operations["ping_ai_ping_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIStatus */
+        AIStatus: {
+            /** Configured */
+            configured: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            /** Chat Model */
+            chat_model?: string | null;
+            /** Embedding Model */
+            embedding_model?: string | null;
+        };
         /** Certification */
         Certification: {
             /** Id */
@@ -382,6 +435,28 @@ export interface components {
              * @default
              */
             url: string;
+        };
+        /** PingOut */
+        PingOut: {
+            chat: components["schemas"]["PingPart"];
+            embedding: components["schemas"]["PingPart"];
+        };
+        /** PingPart */
+        PingPart: {
+            /** Ok */
+            ok: boolean;
+            /** Model */
+            model: string;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /** Detail */
+            detail: string;
+            /** Kind */
+            kind?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Hint */
+            hint?: string | null;
         };
         /**
          * Preferences
@@ -722,6 +797,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_ai_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIStatus"];
+                };
+            };
+        };
+    };
+    ping_ai_ping_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PingOut"];
                 };
             };
         };
