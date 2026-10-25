@@ -1,0 +1,32 @@
+Descriptif du poste
+Notre client est une start-up technologique développant une infrastructure de marché destinée aux opérations aériennes.
+
+Sa plateforme permet aux compagnies aériennes d’échanger des créneaux de décollage afin de réduire les retards et d’améliorer leur performance opérationnelle. Après une levée de fonds récente et plusieurs premiers déploiements auprès de grandes compagnies européennes, l’entreprise renforce son équipe technique.
+
+Vous rejoignez une équipe resserrée composée d’un CTO, d’un Lead Engineer et de deux ingénieurs. Vous prenez en charge les sujets de Machine Learning appliqués à la modélisation et à la prévision des opérations aériennes.
+
+Missions
+
+Traiter et analyser d’importants volumes de données opérationnelles
+Développer des modèles de Machine Learning appliqués aux séries temporelles
+Travailler sur des problématiques de chaînes de Markov, de théorie des graphes ou de données géospatiales
+Transformer les modèles développés en solutions fiables et exploitables en production
+Mettre en place le suivi, le réentraînement et l’amélioration continue des modèles
+Collaborer avec le CTO et le Lead Engineer sur l’intégration des modèles au produit
+Participer aux réflexions produit et aux travaux de recherche appliquée
+
+Profil recherché
+Formation Bac+5 en Machine Learning, Data Science, intelligence artificielle, statistiques, mathématiques appliquées ou physique
+Formation académique de premier plan : École polytechnique, CentraleSupélec, ENS, Mines Paris, Télécom Paris, École des Ponts ParisTech, Centrale Lyon, Master MVA ou formation internationale équivalente
+Minimum deux années d’expérience professionnelle hors stages et alternance en Machine Learning Engineering ou Data Science
+Expérience concrète sur des problématiques de séries temporelles
+Expérience indispensable de mise en production de modèles de Machine Learning
+Bonne maîtrise de Python et solides connaissances en mathématiques appliquées
+Une exposition à la théorie des graphes, aux chaînes de Markov ou aux modèles géospatiaux est appréciée
+Expérience en start-up, en conseil spécialisé ou dans un environnement quantitatif exigeant
+Forte culture scientifique et goût pour les environnements rapides et responsabilisants
+Français courant indispensable et anglais professionnel
+Les profils principalement spécialisés en LLM ou en intelligence artificielle générative ne correspondent pas au besoin.
+Environnement technique
+
+Python, Machine Learning, séries temporelles, MLOps, DevOps, mathématiques appliquées, chaînes de Markov, théorie des graphes, modèles géospatiaux, données temps réel.

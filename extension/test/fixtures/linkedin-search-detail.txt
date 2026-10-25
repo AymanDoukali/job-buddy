@@ -1,0 +1,183 @@
+Offres d’emploi en fonction de vos préférences
+
+Ingénieur logiciel or Ingénieur en Intelligence Artificielle or Ingénieur en IA générative, hybrid or remote or on-site, Paris et périphérieou France
+
+Plus de 99 résultats
+
+Comment sont classées les offres d’emploi promues
+
+Sélectionné, Ingénieur IA (H-F) (offre d’emploi vérifiée)
+
+Klanik
+
+Nice (Sur site)
+
+Consulté
+
+·
+
+Promu
+
+AI Engineer Microsoft H/F (offre d’emploi vérifiée)
+
+Devoteam | Microsoft Partner
+
+Levallois-Perret (Hybride)
+
+Publication il y a 1 semaine
+
+·
+
+Candidature simplifiée
+
+·
+
+Promu
+
+ADENES Group
+
+Nîmes et périphérie (Sur site)
+
+42K € par yr - 50K € par yr
+
+Publication il y a 4 jours
+
+·
+
+Promu
+
+AVEST
+
+Paris et périphérie (Hybride)
+
+45K € par yr - 60K € par yr
+
+Publication il y a 2 semaines
+
+·
+
+Candidature simplifiée
+
+·
+
+Promu
+
+PROXIAD
+
+Aix-en-Provence (Hybride)
+
+40K € par an
+
+Évaluation des candidatures en cours
+
+Publication il y a 3 semaines
+
+·
+
+Candidature simplifiée
+
+·
+
+Promu
+
+Ces résultats sont-ils utiles ?
+
+Votre feedback nous aide à améliorer les résultats des recherches.
+
+Découvrez les offres d’emploi pour lesquelles vous êtes l’un des meilleurs candidats
+Relancez Premium pour 0 €
+
+-
+-
+-
+
+LinkedIn Corporation © 2026
+
+Klanik
+
+Ingénieur IA (H-F)
+
+Nice, Provence-Alpes-Côte d’Azur, France · il y a 1 semaine · 69 personnes ont cliqué sur Postuler
+
+Réponses gérées en dehors de LinkedIn
+
+Sur site
+
+Temps plein
+
+Postuler
+
+Votre profil et votre CV correspondent à certaines des qualifications requises
+
+-
+-
+
+-
+
+Afficher les détails de correspondance de votre profil
+
+BETA · Ces informations sont-elles utiles ?
+
+Découvrez comment vous vous positionnez par rapport aux 69 autres personnes qui ont cliqué sur Postuler
+
+Accédez à des insights exclusifs sur les candidats pour vos offres d’emploi enregistrées, et celles où vous avez le plus de chances de recevoir une réponse.
+
+Relancez Premium pour 0 €
+
+À propos de l’offre d’emploi
+
+Depuis sa création, KLANIK s'est donnée pour mission de conjuguer expertise technologique et authenticité.
+
+Ce pari audacieux, né à Marseille en 2011, en France, s'est transformé en une aventure internationale qui compte aujourd'hui plus de 800 collaborateurs, des implantations dans 10 pays et des filiales innovantes.
+
+Le Poste
+
+Dans le cadre du développement de son offre Data & IA et du renforcement de son vivier de compétences sur les agences du groupe, Klanik recherche un(e) Ingénieur(e) IA orienté(e) cas d'usage métier. Intégré(e) aux équipes de nos clients grands comptes et ETI, vous interviendrez sur des projets où l'IA vient répondre à des problématiques opérationnelles concrètes : marketing, RH, finance, supply chain, relation client, etc.
+
+Missions
+
+- Recueillir et challenger les besoins exprimés par les métiers (marketing, RH, finance, supply chain, service client...)
+- Concevoir des POC et MVP IA (machine learning classique, NLP, IA générative) répondant à un cas d'usage métier identifié
+- Concevoir des solutions à base de LLM (RAG, agents, assistants conversationnels) au service de processus métier
+- Assurer le lien avec les équipes IT/MLOps pour l'industrialisation des solutions validées
+
+Environnement Technique
+
+- Python (pandas, scikit-learn, PyTorch ou TensorFlow), Jupyter
+- NLP et IA générative : prompt engineering, RAG, fine-tuning léger
+- Standards et protocoles de l'IA agentique : MCP (Model Context Protocol), function calling / tool use, orchestration multi-agents
+
+Profil
+
+- Formation Bac+5 (école d'ingénieur, master en IA, data science, ou équivalent)
+- Au moins 4 ans d'expérience sur des projets Data & IA orientés métier
+- Certification cloud (Azure AI, AWS ML) ou IA générative (atout)
+
+Des recherches d’emploi plus rapides avec Premium
+
+Accédez à des informations exclusives sur l’entreprise telles que les priorités stratégiques, les tendances en matière d’effectifs, etc.
+
+-
+-
+-
+
+Camille et des millions d’autres membres utilisent Premium
+
+Relancez Premium pour 0 €
+Essai gratuit d’un mois. Facile à annuler. Nous vous enverrons un rappel 7 jours avant la fin de votre essai.
+
+À propos de l’entreprise
+
+Klanik
+
+152 085 abonnés
+
+Services et conseil en informatique
+
+•
+
+501-1000 employés
+
+Depuis sa création, KLANIK s'est donnée pour mission de conjuguer expertise technologique et authenticité.
+
+Voir plus

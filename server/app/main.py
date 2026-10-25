@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from alembic import command
-from app.api import health
+from app.api import health, jobs
 from app.config import SERVER_DIR, settings
 from app.security import load_or_create_token
 
@@ -39,6 +39,7 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(health.router)
+    app.include_router(jobs.router)
     return app
 
 

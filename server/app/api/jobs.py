@@ -1,0 +1,42 @@
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_session
+from app.models import Job
+from app.schemas import JobIn, JobOut, JobSaved
+from app.security import require_token
+from app.services.jobs import upsert_job
+
+router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(require_token)])
+
+
+@router.post("", response_model=JobSaved)
+def save_job(data: JobIn, db: Session = Depends(get_session)) -> JobSaved:
+    """Create the job, or update it if the same posting was already saved."""
+    job, created = upsert_job(db, data)
+    return JobSaved(job=JobOut.model_validate(job), created=created)
+
+
+@router.get("", response_model=list[JobOut])
+def list_jobs(limit: int = 50, db: Session = Depends(get_session)) -> list[Job]:
+    stmt = select(Job).order_by(Job.updated_at.desc(), Job.id.desc()).limit(min(limit, 200))
+    return list(db.scalars(stmt))
+
+
+@router.get("/{job_id}", response_model=JobOut)
+def get_job(job_id: int, db: Session = Depends(get_session)) -> Job:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    return job
+
+
+@router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_job(job_id: int, db: Session = Depends(get_session)) -> Response:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    db.delete(job)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

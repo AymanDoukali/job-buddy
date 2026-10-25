@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Synthetic fixture modelled on an ATS page with a schema.org JobPosting (double-encoded description). -->
+<html lang="en">
+<head>
+  <title>Backend Engineer at Acme</title>
+  <link rel="canonical" href="https://boards.greenhouse.io/acme/jobs/123" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    "title": "Backend Engineer",
+    "description": "&lt;p&gt;Build APIs with &lt;strong&gt;Python&lt;/strong&gt; and PostgreSQL.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Design services&lt;/li&gt;&lt;li&gt;Hybrid: 3 days in the Paris office&lt;/li&gt;&lt;/ul&gt;",
+    "datePosted": "2026-10-01",
+    "validThrough": "2026-12-01T00:00",
+    "employmentType": ["FULL_TIME"],
+    "hiringOrganization": { "@type": "Organization", "name": "Acme" },
+    "jobLocation": {
+      "@type": "Place",
+      "address": { "@type": "PostalAddress", "addressLocality": "Paris", "addressCountry": "FR" }
+    },
+    "baseSalary": {
+      "@type": "MonetaryAmount",
+      "currency": "EUR",
+      "value": { "@type": "QuantitativeValue", "minValue": 50000, "maxValue": "65,000", "unitText": "YEAR" }
+    }
+  }
+  </script>
+  <script type="application/ld+json">{ this is not json</script>
+</head>
+<body><h1>Backend Engineer</h1></body>
+</html>

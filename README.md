@@ -31,3 +31,8 @@ npm run dev                   # or: dev mode with hot reload
 ```
 
 Click the toolbar icon to open the side panel, paste the pairing token once, and the status turns green.
+
+On a job page, click the toolbar icon (or **Analyze this page** in the panel): the job is read from the page in front of you and saved to the local database.
+
+Tests: `cd extension && npm test` (extractors, run against HTML fixtures in `extension/test/fixtures`).
+After changing the server API: `cd extension && npm run gen:api` regenerates the TypeScript types.

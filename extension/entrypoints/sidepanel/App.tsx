@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { send, type ServerStatus } from '../../src/api/protocol';
+import { send, type Analysis, type ServerStatus } from '../../src/api/protocol';
+import { analysisItem } from '../../src/api/storage';
+import { JobCard } from './JobCard';
+import { Debug } from './Debug';
+import { SavedJobs } from './SavedJobs';
 
 const POLL_MS = 5000;
 
@@ -11,10 +15,56 @@ function describe(s: ServerStatus | null): { tone: 'ok' | 'warn' | 'bad' | 'idle
   return { tone: 'warn', text: 'Server is up, not paired yet' };
 }
 
+async function activeTabId(): Promise<number | null> {
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  return tab?.id ?? null;
+}
+
+function useActiveTab() {
+  const [tabId, setTabId] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => activeTabId().then(setTabId);
+    update();
+    browser.tabs.onActivated.addListener(update);
+    return () => browser.tabs.onActivated.removeListener(update);
+  }, []);
+  return tabId;
+}
+
+function useAnalysis(): Analysis | null {
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  useEffect(() => {
+    analysisItem.getValue().then(setAnalysis);
+    return analysisItem.watch(setAnalysis);
+  }, []);
+  return analysis;
+}
+
+function Result({ analysis }: { analysis: Analysis }) {
+  switch (analysis.state) {
+    case 'saved':
+      return <JobCard job={analysis.job} created={analysis.created} />;
+    case 'no-job':
+      return (
+        <p className="warn-box">
+          {analysis.reason === 'multiple'
+            ? 'This page lists several jobs. Open one job posting on its own page, then analyze again.'
+            : analysis.reason === 'select-job'
+              ? 'No job is open. Click a job in the list so its details show on the right, then analyze again.'
+              : 'No job posting found on this page.'}
+        </p>
+      );
+    case 'error':
+      return <p className="warn-box">{analysis.message}</p>;
+  }
+}
+
 export function App() {
   const [status, setStatus] = useState<ServerStatus | null>(null);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const tabId = useActiveTab();
+  const analysis = useAnalysis();
 
   const refresh = useCallback(async () => setStatus(await send({ type: 'status' })), []);
 
@@ -36,8 +86,17 @@ export function App() {
     await refresh();
   };
 
+  const analyze = async () => {
+    if (tabId == null) return;
+    setBusy(true);
+    await send({ type: 'analyze', tabId });
+    setBusy(false);
+  };
+
   const { tone, text } = describe(status);
   const showPairing = status?.server === 'up' && status.auth !== 'ok';
+  const paired = status?.auth === 'ok';
+  const shown = analysis && analysis.tabId === tabId ? analysis : null;
 
   return (
     <main>
@@ -71,10 +130,23 @@ export function App() {
         </section>
       )}
 
-      {status?.auth === 'ok' && (
-        <button className="secondary" onClick={unpair}>
-          Unpair
-        </button>
+      {paired && (
+        <>
+          <section>
+            <button onClick={analyze} disabled={busy || tabId == null}>
+              {busy ? 'Analyzing…' : 'Analyze this page'}
+            </button>
+            <p className="hint">
+              Reads only the page in front of you, on your click, and saves it to your local server.
+            </p>
+            {shown && <Result analysis={shown} />}
+          </section>
+          <SavedJobs refreshKey={analysis?.at ?? 0} />
+          <Debug tabId={tabId} />
+          <button className="secondary" onClick={unpair}>
+            Unpair
+          </button>
+        </>
       )}
     </main>
   );

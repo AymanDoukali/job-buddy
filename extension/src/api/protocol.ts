@@ -1,14 +1,40 @@
-/** Messages sent from extension pages (side panel, ...) to the background service worker. */
+import type { components } from './schema';
+
+export type JobOut = components['schemas']['JobOut'];
+
 export type ServerStatus = {
   server: 'down' | 'up';
   auth: 'none' | 'invalid' | 'ok';
   version?: string;
 };
 
-export type Request = { type: 'status' } | { type: 'pair'; token: string } | { type: 'unpair' };
+/** Result of analysing the page in a tab. Stored per tab and shown in the side panel. */
+export type Analysis = { tabId: number; at: number } & (
+  | { state: 'saved'; job: JobOut; created: boolean }
+  | { state: 'no-job'; reason: 'no-job' | 'multiple' | 'select-job' }
+  | { state: 'error'; code: 'not-paired' | 'no-access' | 'server-down' | 'server-error'; message: string }
+);
 
-export type Response<T extends Request['type']> = T extends 'unpair' ? { ok: true } : ServerStatus;
+/** Messages from extension pages (side panel) to the background service worker. */
+export type Request =
+  | { type: 'status' }
+  | { type: 'pair'; token: string }
+  | { type: 'unpair' }
+  | { type: 'analyze'; tabId: number }
+  | { type: 'dump'; tabId: number }
+  | { type: 'jobs:list' }
+  | { type: 'jobs:delete'; id: number };
 
-export function send<T extends Request>(req: T): Promise<Response<T['type']>> {
+export type ResponseMap = {
+  status: ServerStatus;
+  pair: ServerStatus;
+  unpair: { ok: true };
+  analyze: Analysis;
+  dump: { ok: true; text: string } | { ok: false; message: string };
+  'jobs:list': { ok: true; jobs: JobOut[] } | { ok: false };
+  'jobs:delete': { ok: boolean };
+};
+
+export function send<T extends Request>(req: T): Promise<ResponseMap[T['type']]> {
   return browser.runtime.sendMessage(req);
 }
