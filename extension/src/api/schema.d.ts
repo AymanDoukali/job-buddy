@@ -83,6 +83,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Matches
+         * @description The newest score of each recently saved job (same order and size as GET /jobs).
+         */
+        get: operations["list_matches_matches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Match
+         * @description The stored score for this job (404 if none yet). No AI call.
+         */
+        get: operations["get_match_jobs__job_id__match_get"];
+        put?: never;
+        /**
+         * Run Match
+         * @description Score the job against the current profile. Reuses the stored score unless the job or the
+         *     profile changed (or `force`); otherwise calls the AI (embeddings + two chat calls).
+         */
+        post: operations["run_match_jobs__job_id__match_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profile": {
         parameters: {
             query?: never;
@@ -180,6 +225,36 @@ export interface components {
             issuer: string;
             /** Date */
             date?: string | null;
+        };
+        /**
+         * Component
+         * @description One ingredient of the base score. `weight` is the share it really got (0 if unavailable).
+         */
+        Component: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "similarity" | "coverage" | "rubric";
+            /** Label */
+            label: string;
+            /** Score */
+            score: number | null;
+            /** Weight */
+            weight: number;
+        };
+        /** Coverage */
+        Coverage: {
+            /** Score */
+            score: number | null;
+            /** Required Matched */
+            required_matched: components["schemas"]["SkillHit"][];
+            /** Required Missing */
+            required_missing: string[];
+            /** Nice Matched */
+            nice_matched: components["schemas"]["SkillHit"][];
+            /** Nice Missing */
+            nice_missing: string[];
         };
         /** Education */
         Education: {
@@ -436,6 +511,71 @@ export interface components {
              */
             url: string;
         };
+        /** MatchOut */
+        MatchOut: {
+            /** Job Id */
+            job_id: number;
+            /** Profile Version */
+            profile_version: number;
+            /** Score */
+            score: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "strong" | "good" | "partial" | "weak";
+            /** Base Score */
+            base_score: number;
+            /** Penalty */
+            penalty: number;
+            /** Capped */
+            capped: boolean;
+            /** Components */
+            components: components["schemas"]["Component"][];
+            similarity: components["schemas"]["Similarity"];
+            coverage: components["schemas"]["Coverage"];
+            /** Preferences */
+            preferences: components["schemas"]["PrefCheck"][];
+            rubric: components["schemas"]["Rubric"];
+            /** Evidence */
+            evidence: {
+                [key: string]: string;
+            };
+            models: components["schemas"]["Models"];
+            /** Cost Usd */
+            cost_usd: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+        };
+        /** MatchSummary */
+        MatchSummary: {
+            /** Job Id */
+            job_id: number;
+            /** Score */
+            score: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "strong" | "good" | "partial" | "weak";
+            /** Stale */
+            stale: boolean;
+        };
+        /** Models */
+        Models: {
+            /** Chat */
+            chat: string;
+            /** Embedding */
+            embedding: string;
+        };
         /** PingOut */
         PingOut: {
             chat: components["schemas"]["PingPart"];
@@ -457,6 +597,38 @@ export interface components {
             source?: string | null;
             /** Hint */
             hint?: string | null;
+        };
+        /** Point */
+        Point: {
+            /** Text */
+            text: string;
+            /** Evidence Ids */
+            evidence_ids: string[];
+        };
+        /** PrefCheck */
+        PrefCheck: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "location" | "work_mode" | "contract" | "salary" | "deal_breakers";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "mismatch" | "unknown" | "n/a";
+            /** Detail */
+            detail: string;
+            /**
+             * Penalty
+             * @default 0
+             */
+            penalty: number;
+            /**
+             * Caps Score
+             * @default false
+             */
+            caps_score: boolean;
         };
         /**
          * Preferences
@@ -550,6 +722,33 @@ export interface components {
             /** Skills */
             skills?: string[];
         };
+        /** Rubric */
+        Rubric: {
+            /** Fit */
+            fit: number;
+            /** Summary */
+            summary: string;
+            /** Strengths */
+            strengths: components["schemas"]["Point"][];
+            /** Gaps */
+            gaps: components["schemas"]["Point"][];
+            /** Red Flags */
+            red_flags: string[];
+            /**
+             * Dropped Ungrounded
+             * @default 0
+             */
+            dropped_ungrounded: number;
+        };
+        /** Similarity */
+        Similarity: {
+            /** Score */
+            score: number | null;
+            /** Mean Top Cosine */
+            mean_top_cosine: number | null;
+            /** Top Items */
+            top_items: components["schemas"]["TopItem"][];
+        };
         /** SkillGroup */
         SkillGroup: {
             /** Id */
@@ -561,6 +760,27 @@ export interface components {
             name: string;
             /** Items */
             items?: string[];
+        };
+        /** SkillHit */
+        SkillHit: {
+            /** Skill */
+            skill: string;
+            /**
+             * Via
+             * @enum {string}
+             */
+            via: "skill-list" | "text";
+            /** Evidence Ids */
+            evidence_ids: string[];
+        };
+        /** TopItem */
+        TopItem: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Cosine */
+            cosine: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -736,6 +956,101 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_matches_matches_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_match_jobs__job_id__match_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_match_jobs__job_id__match_post: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchOut"];
+                };
             };
             /** @description Validation Error */
             422: {

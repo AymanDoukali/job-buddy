@@ -230,6 +230,163 @@
         }
       }
     },
+    "/matches": {
+      "get": {
+        "tags": [
+          "matching"
+        ],
+        "summary": "List Matches",
+        "description": "The newest score of each recently saved job (same order and size as GET /jobs).",
+        "operationId": "list_matches_matches_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MatchSummary"
+                  },
+                  "title": "Response List Matches Matches Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job_id}/match": {
+      "get": {
+        "tags": [
+          "matching"
+        ],
+        "summary": "Get Match",
+        "description": "The stored score for this job (404 if none yet). No AI call.",
+        "operationId": "get_match_jobs__job_id__match_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "matching"
+        ],
+        "summary": "Run Match",
+        "description": "Score the job against the current profile. Reuses the stored score unless the job or the\nprofile changed (or `force`); otherwise calls the AI (embeddings + two chat calls).",
+        "operationId": "run_match_jobs__job_id__match_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/profile": {
       "get": {
         "tags": [
@@ -455,6 +612,99 @@
           "id"
         ],
         "title": "Certification"
+      },
+      "Component": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "similarity",
+              "coverage",
+              "rubric"
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "score",
+          "weight"
+        ],
+        "title": "Component",
+        "description": "One ingredient of the base score. `weight` is the share it really got (0 if unavailable)."
+      },
+      "Coverage": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "required_matched": {
+            "items": {
+              "$ref": "#/components/schemas/SkillHit"
+            },
+            "type": "array",
+            "title": "Required Matched"
+          },
+          "required_missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Missing"
+          },
+          "nice_matched": {
+            "items": {
+              "$ref": "#/components/schemas/SkillHit"
+            },
+            "type": "array",
+            "title": "Nice Matched"
+          },
+          "nice_missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nice Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "required_matched",
+          "required_missing",
+          "nice_matched",
+          "nice_missing"
+        ],
+        "title": "Coverage"
       },
       "Education": {
         "properties": {
@@ -1227,6 +1477,171 @@
         "type": "object",
         "title": "Link"
       },
+      "MatchOut": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "profile_version": {
+            "type": "integer",
+            "title": "Profile Version"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "strong",
+              "good",
+              "partial",
+              "weak"
+            ],
+            "title": "Verdict"
+          },
+          "base_score": {
+            "type": "integer",
+            "title": "Base Score"
+          },
+          "penalty": {
+            "type": "integer",
+            "title": "Penalty"
+          },
+          "capped": {
+            "type": "boolean",
+            "title": "Capped"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "type": "array",
+            "title": "Components"
+          },
+          "similarity": {
+            "$ref": "#/components/schemas/Similarity"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "preferences": {
+            "items": {
+              "$ref": "#/components/schemas/PrefCheck"
+            },
+            "type": "array",
+            "title": "Preferences"
+          },
+          "rubric": {
+            "$ref": "#/components/schemas/Rubric"
+          },
+          "evidence": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Evidence"
+          },
+          "models": {
+            "$ref": "#/components/schemas/Models"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "profile_version",
+          "score",
+          "verdict",
+          "base_score",
+          "penalty",
+          "capped",
+          "components",
+          "similarity",
+          "coverage",
+          "preferences",
+          "rubric",
+          "evidence",
+          "models",
+          "cost_usd",
+          "created_at",
+          "stale"
+        ],
+        "title": "MatchOut"
+      },
+      "MatchSummary": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "strong",
+              "good",
+              "partial",
+              "weak"
+            ],
+            "title": "Verdict"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "score",
+          "verdict",
+          "stale"
+        ],
+        "title": "MatchSummary"
+      },
+      "Models": {
+        "properties": {
+          "chat": {
+            "type": "string",
+            "title": "Chat"
+          },
+          "embedding": {
+            "type": "string",
+            "title": "Embedding"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chat",
+          "embedding"
+        ],
+        "title": "Models"
+      },
       "PingOut": {
         "properties": {
           "chat": {
@@ -1309,6 +1724,75 @@
           "detail"
         ],
         "title": "PingPart"
+      },
+      "Point": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "evidence_ids"
+        ],
+        "title": "Point"
+      },
+      "PrefCheck": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "location",
+              "work_mode",
+              "contract",
+              "salary",
+              "deal_breakers"
+            ],
+            "title": "Key"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "mismatch",
+              "unknown",
+              "n/a"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "penalty": {
+            "type": "integer",
+            "title": "Penalty",
+            "default": 0
+          },
+          "caps_score": {
+            "type": "boolean",
+            "title": "Caps Score",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "status",
+          "detail",
+          "penalty",
+          "caps_score"
+        ],
+        "title": "PrefCheck"
       },
       "Preferences": {
         "properties": {
@@ -1567,6 +2051,94 @@
         ],
         "title": "Project"
       },
+      "Rubric": {
+        "properties": {
+          "fit": {
+            "type": "integer",
+            "title": "Fit"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "strengths": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Strengths"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "red_flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Red Flags"
+          },
+          "dropped_ungrounded": {
+            "type": "integer",
+            "title": "Dropped Ungrounded",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "fit",
+          "summary",
+          "strengths",
+          "gaps",
+          "red_flags",
+          "dropped_ungrounded"
+        ],
+        "title": "Rubric"
+      },
+      "Similarity": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "mean_top_cosine": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Top Cosine"
+          },
+          "top_items": {
+            "items": {
+              "$ref": "#/components/schemas/TopItem"
+            },
+            "type": "array",
+            "title": "Top Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "mean_top_cosine",
+          "top_items"
+        ],
+        "title": "Similarity"
+      },
       "SkillGroup": {
         "properties": {
           "id": {
@@ -1595,6 +2167,59 @@
           "id"
         ],
         "title": "SkillGroup"
+      },
+      "SkillHit": {
+        "properties": {
+          "skill": {
+            "type": "string",
+            "title": "Skill"
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "skill-list",
+              "text"
+            ],
+            "title": "Via"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "skill",
+          "via",
+          "evidence_ids"
+        ],
+        "title": "SkillHit"
+      },
+      "TopItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "cosine": {
+            "type": "number",
+            "title": "Cosine"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "cosine"
+        ],
+        "title": "TopItem"
       },
       "ValidationError": {
         "properties": {

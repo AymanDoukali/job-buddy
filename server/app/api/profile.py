@@ -1,17 +1,13 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.models import ProfileVersion
 from app.profile_schema import Profile, ProfileOut
 from app.security import require_token
+from app.services.profile import latest_version as _latest
 
 router = APIRouter(prefix="/profile", tags=["profile"], dependencies=[Depends(require_token)])
-
-
-def _latest(db: Session) -> ProfileVersion | None:
-    return db.scalar(select(ProfileVersion).order_by(ProfileVersion.id.desc()).limit(1))
 
 
 def _out(row: ProfileVersion | None) -> ProfileOut:

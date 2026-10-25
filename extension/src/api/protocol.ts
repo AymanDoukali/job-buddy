@@ -5,6 +5,8 @@ export type ProfileOut = components['schemas']['ProfileOut'];
 export type AIStatus = components['schemas']['AIStatus'];
 export type PingOut = components['schemas']['PingOut'];
 export type Profile = components['schemas']['Profile'];
+export type MatchOut = components['schemas']['MatchOut'];
+export type MatchSummary = components['schemas']['MatchSummary'];
 
 export type ProfileResult = { ok: true; data: ProfileOut } | { ok: false; message: string };
 
@@ -33,10 +35,14 @@ export type Request =
   | { type: 'dump'; tabId: number }
   | { type: 'profile:get' }
   | { type: 'profile:save'; profile: Profile }
+  | { type: 'profile:add-skill'; skill: string }
   | { type: 'ai:status' }
   | { type: 'ai:ping' }
   | { type: 'jobs:list' }
-  | { type: 'jobs:delete'; id: number };
+  | { type: 'jobs:delete'; id: number }
+  | { type: 'match:get'; jobId: number }
+  | { type: 'match:run'; jobId: number; force?: boolean }
+  | { type: 'matches:list' };
 
 export type ResponseMap = {
   status: ServerStatus;
@@ -46,10 +52,16 @@ export type ResponseMap = {
   dump: { ok: true; text: string } | { ok: false; message: string };
   'profile:get': ProfileResult;
   'profile:save': ProfileResult;
+  /** added is false when the skill was already in the profile. */
+  'profile:add-skill': { ok: true; added: boolean; version: number } | { ok: false; message: string };
   'ai:status': { ok: true; data: AIStatus } | { ok: false; message: string };
   'ai:ping': { ok: true; data: PingOut } | { ok: false; message: string };
   'jobs:list': { ok: true; jobs: JobOut[] } | { ok: false; message: string };
   'jobs:delete': { ok: true } | { ok: false; message: string };
+  /** match is null when the job has not been scored yet. */
+  'match:get': { ok: true; match: MatchOut | null } | { ok: false; message: string };
+  'match:run': { ok: true; match: MatchOut } | { ok: false; message: string };
+  'matches:list': { ok: true; matches: MatchSummary[] } | { ok: false; message: string };
 };
 
 export function send<T extends Request>(req: T): Promise<ResponseMap[T['type']]> {

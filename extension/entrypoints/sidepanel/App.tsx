@@ -42,10 +42,10 @@ function useAnalysis(): Analysis | null {
   return analysis;
 }
 
-function Result({ analysis }: { analysis: Analysis }) {
+function Result({ analysis, onScored }: { analysis: Analysis; onScored: () => void }) {
   switch (analysis.state) {
     case 'saved':
-      return <JobCard job={analysis.job} created={analysis.created} />;
+      return <JobCard job={analysis.job} created={analysis.created} onScored={onScored} />;
     case 'no-job':
       return (
         <p className="warn-box">
@@ -65,6 +65,7 @@ export function App() {
   const [status, setStatus] = useState<ServerStatus | null>(null);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const [scoredAt, setScoredAt] = useState(0); // bumps when a job is scored, to refresh the list
   const tabId = useActiveTab();
   const analysis = useAnalysis();
 
@@ -143,12 +144,12 @@ export function App() {
             <p className="hint">
               Reads only the page in front of you, on your click, and saves it to your local server.
             </p>
-            {shown && <Result analysis={shown} />}
+            {shown && <Result analysis={shown} onScored={() => setScoredAt(Date.now())} />}
           </section>
           <button className="secondary" onClick={() => browser.runtime.openOptionsPage()}>
             Edit profile
           </button>
-          <SavedJobs refreshKey={analysis?.at ?? 0} />
+          <SavedJobs refreshKey={`${analysis?.at ?? 0}-${scoredAt}`} onScored={() => setScoredAt(Date.now())} />
           <AiConnection />
           <Debug tabId={tabId} />
           <button className="secondary" onClick={unpair}>

@@ -1,8 +1,21 @@
-import type { Analysis, AIStatus, JobOut, PingOut, ProfileOut, ProfileResult, Request } from '../src/api/protocol';
+import type {
+  Analysis,
+  AIStatus,
+  JobOut,
+  MatchOut,
+  MatchSummary,
+  PingOut,
+  ProfileOut,
+  ProfileResult,
+  Request,
+} from '../src/api/protocol';
+import { normalizeProfile, withSkill } from '../src/profile/model';
 import { analysisItem, tokenItem } from '../src/api/storage';
 import { analyzeTab } from '../src/background/analyze';
 import { formatFailure } from '../src/background/errors';
 import { api, checkStatus } from '../src/background/server';
+
+const MATCH_TIMEOUT_MS = 120_000;
 
 async function profileCall(path: string, init?: RequestInit): Promise<ProfileResult> {
   const res = await api<ProfileOut>(path, init);
@@ -35,6 +48,18 @@ async function handle(req: Request) {
       return profileCall('/profile');
     case 'profile:save':
       return profileCall('/profile', { method: 'PUT', body: JSON.stringify(req.profile) });
+    case 'profile:add-skill': {
+      // The user's own click adds a skill they say they have; it becomes a new profile version.
+      const current = await api<ProfileOut>('/profile');
+      if (!current.ok) return { ok: false, message: formatFailure(current) };
+      const profile = normalizeProfile(current.data.profile);
+      const next = withSkill(profile, req.skill);
+      if (next === profile) return { ok: true, added: false, version: current.data.version };
+      const saved = await api<ProfileOut>('/profile', { method: 'PUT', body: JSON.stringify(next) });
+      return saved.ok
+        ? { ok: true, added: true, version: saved.data.version }
+        : { ok: false, message: formatFailure(saved) };
+    }
     case 'ai:status': {
       const res = await api<AIStatus>('/ai/status');
       return res.ok ? { ok: true, data: res.data } : { ok: false, message: formatFailure(res) };
@@ -51,6 +76,23 @@ async function handle(req: Request) {
     case 'jobs:delete': {
       const res = await api<void>(`/jobs/${req.id}`, { method: 'DELETE' });
       return res.ok ? { ok: true } : { ok: false, message: formatFailure(res) };
+    }
+    case 'match:get': {
+      const res = await api<MatchOut>(`/jobs/${req.jobId}/match`);
+      if (res.ok) return { ok: true, match: res.data };
+      // 404 here means "not scored yet", which is a normal state, not an error.
+      if (res.error === 'http' && res.status === 404) return { ok: true, match: null };
+      return { ok: false, message: formatFailure(res) };
+    }
+    case 'match:run': {
+      // Embeddings plus two chat calls: far slower than a local request.
+      const force = req.force ? '?force=true' : '';
+      const res = await api<MatchOut>(`/jobs/${req.jobId}/match${force}`, { method: 'POST' }, MATCH_TIMEOUT_MS);
+      return res.ok ? { ok: true, match: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'matches:list': {
+      const res = await api<MatchSummary[]>('/matches?limit=20');
+      return res.ok ? { ok: true, matches: res.data } : { ok: false, message: formatFailure(res) };
     }
   }
 }

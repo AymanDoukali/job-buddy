@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.models import Job
+from app.models import Job, JobMatch
 from app.schemas import JobIn, JobOut, JobSaved
 from app.security import require_token
 from app.services.jobs import upsert_job
@@ -37,6 +37,7 @@ def delete_job(job_id: int, db: Session = Depends(get_session)) -> Response:
     job = db.get(Job, job_id)
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    db.execute(delete(JobMatch).where(JobMatch.job_id == job_id))
     db.delete(job)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

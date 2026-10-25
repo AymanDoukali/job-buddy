@@ -1,7 +1,8 @@
 import type { JobOut } from '../../src/api/protocol';
 import { formatSalary } from './format';
+import { MatchPanel } from './MatchPanel';
 
-export function JobCard({ job, created }: { job: JobOut; created: boolean }) {
+export function JobCard({ job, created, onScored }: { job: JobOut; created: boolean; onScored?: () => void }) {
   const salary = formatSalary(job);
   const rows: [string, string | null | undefined][] = [
     ['Company', job.company],
@@ -33,6 +34,7 @@ export function JobCard({ job, created }: { job: JobOut; created: boolean }) {
             </div>
           ))}
       </dl>
+      <MatchPanel jobId={job.id} onScored={onScored} />
       <details>
         <summary>Description ({job.description_text.length.toLocaleString()} chars)</summary>
         <pre>{job.description_text}</pre>

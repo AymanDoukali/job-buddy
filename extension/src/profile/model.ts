@@ -124,3 +124,37 @@ export const listToLines = (list: string[] | undefined): string => (list ?? []).
 export const csvToList = (text: string): string[] =>
   text.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
 export const listToCsv = (list: string[] | undefined): string => (list ?? []).join(', ');
+
+// --- adding a skill from a job match ------------------------------------------------------------
+/** Skills added with the "+" button in a job match go here; the user can move them in the editor. */
+export const ADDED_SKILLS_GROUP = { id: 'added-from-matches', name: 'Added from job matches' };
+
+const foldSkill = (s: string): string =>
+  s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** True when the skill is already listed in any group or in an experience/project (ignoring case and accents). */
+export function hasSkill(profile: Profile, skill: string): boolean {
+  const wanted = foldSkill(skill);
+  const all = [
+    ...profile.skills.flatMap((g) => g.items),
+    ...profile.experiences.flatMap((e) => e.skills),
+    ...profile.projects.flatMap((p) => p.skills),
+  ];
+  return all.some((s) => foldSkill(s) === wanted);
+}
+
+/** A copy of the profile with the skill added to the "Added from job matches" group (made if missing). */
+export function withSkill(profile: Profile, skill: string): Profile {
+  const name = skill.trim();
+  if (!name || hasSkill(profile, name)) return profile;
+  const exists = profile.skills.some((g) => g.id === ADDED_SKILLS_GROUP.id);
+  const skills = exists
+    ? profile.skills.map((g) => (g.id === ADDED_SKILLS_GROUP.id ? { ...g, items: [...g.items, name] } : g))
+    : [...profile.skills, { ...ADDED_SKILLS_GROUP, items: [name] }];
+  return { ...profile, skills };
+}

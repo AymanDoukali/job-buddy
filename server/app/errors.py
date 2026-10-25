@@ -32,8 +32,15 @@ AI_STATUS = {
     "bad-response": 502,
 }
 
-_HTTP_KIND = {400: "bad-request", 401: "unauthorized", 403: "forbidden", 404: "not-found"}
+_HTTP_KIND = {
+    400: "bad-request",
+    401: "unauthorized",
+    403: "forbidden",
+    404: "not-found",
+    409: "conflict",
+}
 _HTTP_HINT = {
+    409: "Fill in your profile (Edit profile in the panel), then score the job again.",
     401: "Pair the extension again with the token from the server (data/token.txt).",
     403: "Requests must come from the Job Buddy extension.",
 }

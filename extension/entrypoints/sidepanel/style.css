@@ -27,3 +27,33 @@ details pre { white-space: pre-wrap; font: inherit; font-size: 12px; max-height:
 textarea { width: 100%; box-sizing: border-box; font-size: 11px; }
 .ok-text { color: #1a9e4b; }
 .bad-text { color: #d93025; }
+h3 { font-size: 13px; margin: 0 0 2px; }
+.jobs li.job-row { display: block; }
+.job-line { display: flex; gap: 8px; align-items: center; }
+button.link { all: unset; cursor: pointer; flex: 1; display: grid; gap: 2px; min-width: 0; }
+button.link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.match { display: grid; gap: 8px; margin-top: 4px; }
+.match-result { display: grid; gap: 10px; }
+.score-head { display: flex; gap: 10px; align-items: center; }
+.score-badge { min-width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; color: #fff; background: #777; flex-shrink: 0; }
+.score-badge.small { min-width: 30px; height: 30px; font-size: 13px; }
+.score-badge.strong { background: #1a9e4b; }
+.score-badge.good { background: #5a9e1a; }
+.score-badge.partial { background: #c98a00; }
+.score-badge.weak { background: #d93025; }
+.score-badge.none { background: color-mix(in srgb, currentColor 20%, transparent); color: inherit; }
+.summary { margin: 0; font-size: 13px; }
+.parts, .points, .prefs { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.parts li { display: grid; grid-template-columns: 110px 1fr 70px; gap: 8px; align-items: center; }
+.bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 15%, transparent); overflow: hidden; }
+.bar > span { display: block; height: 100%; background: #3b78e7; }
+.prefs li { display: flex; gap: 6px; }
+.pref-icon { width: 14px; flex-shrink: 0; font-weight: 700; text-align: center; }
+.pref-icon.ok { color: #1a9e4b; }
+.pref-icon.mismatch { color: #d93025; }
+.pref-icon.unknown { color: #c98a00; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: color-mix(in srgb, currentColor 12%, transparent); }
+.chip.ok { background: color-mix(in srgb, #1a9e4b 25%, transparent); }
+.chip.miss { background: color-mix(in srgb, #d93025 22%, transparent); }
+.chip-add { margin-left: 4px; padding: 0 6px; line-height: 16px; font-size: 13px; font-weight: 700; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; }
