@@ -67,7 +67,9 @@ def profile_items(profile: Profile) -> list[ProfileItem]:
         items.append(ProfileItem(edu.id, "education", f"{edu.degree} — {edu.school}", text.strip()))
     groups = [f"{g.name}: {', '.join(g.items)}" for g in profile.skills if g.items]
     if groups:
-        items.append(ProfileItem("skills", "skills", "Skills", "\n".join(groups)))
+        # Not embedded: a bare keyword list vs the posting is what skill coverage already
+        # measures, so embedding it too would count the same evidence twice.
+        items.append(ProfileItem("skills", "skills", "Skills", "\n".join(groups), embed=False))
     if profile.languages:
         langs = ", ".join(f"{lang.name} ({lang.level})" for lang in profile.languages)
         items.append(ProfileItem("languages", "languages", "Languages", langs, embed=False))
@@ -80,13 +82,16 @@ def profile_items(profile: Profile) -> list[ProfileItem]:
     return items
 
 
-def experience_months(profile: Profile, today: date | None = None) -> int:
+def experience_months(
+    profile: Profile, today: date | None = None, only_ids: set[str] | None = None
+) -> int:
     """Months covered by experiences (overlaps counted once). Includes internships and work-study:
-    the user's roles are mostly those, so the rubric is told what the number contains."""
+    the user's roles are mostly those, so the rubric is told what the number contains.
+    `only_ids` restricts the count to those experiences (the relevant ones)."""
     today = today or date.today()
     spans: list[tuple[int, int]] = []
     for e in profile.experiences:
-        if not e.start:
+        if not e.start or (only_ids is not None and e.id not in only_ids):
             continue
         start = int(e.start[:4]) * 12 + int(e.start[5:7])
         end = int(e.end[:4]) * 12 + int(e.end[5:7]) if e.end else today.year * 12 + today.month

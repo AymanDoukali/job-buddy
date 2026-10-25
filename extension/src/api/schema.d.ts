@@ -228,7 +228,10 @@ export interface components {
         };
         /**
          * Component
-         * @description One ingredient of the base score. `weight` is the share it really got (0 if unavailable).
+         * @description One ingredient of the base score.
+         *
+         *     `weight` is the share it really got; it differs from `default_weight` when another component
+         *     was unavailable. `points` = weight x score, so the points of all components add up to the base.
          */
         Component: {
             /**
@@ -238,23 +241,57 @@ export interface components {
             key: "similarity" | "coverage" | "rubric";
             /** Label */
             label: string;
+            /** Description */
+            description: string;
             /** Score */
             score: number | null;
+            /** Default Weight */
+            default_weight: number;
             /** Weight */
             weight: number;
+            /** Points */
+            points: number;
+            /** Available */
+            available: boolean;
         };
-        /** Coverage */
+        /**
+         * Coverage
+         * @description How much of what the job asks for your profile documents. "Undocumented" means the profile
+         *     does not say, not that you lack the skill.
+         */
         Coverage: {
             /** Score */
             score: number | null;
             /** Required Matched */
             required_matched: components["schemas"]["SkillHit"][];
-            /** Required Missing */
-            required_missing: string[];
+            /** Required Undocumented */
+            required_undocumented: string[];
             /** Nice Matched */
             nice_matched: components["schemas"]["SkillHit"][];
-            /** Nice Missing */
-            nice_missing: string[];
+            /** Nice Undocumented */
+            nice_undocumented: string[];
+            /** Contradicted */
+            contradicted: string[];
+        };
+        /** Dimension */
+        Dimension: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "relevant_experience" | "proficiency" | "seniority" | "transferability";
+            /** Label */
+            label: string;
+            /** Score */
+            score: number;
+            /** Weight */
+            weight: number;
+            /** Reason */
+            reason: string;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Grounded */
+            grounded: boolean;
         };
         /** Education */
         Education: {
@@ -320,6 +357,39 @@ export interface components {
             bullets?: string[];
             /** Skills */
             skills?: string[];
+        };
+        /**
+         * ExperienceSummary
+         * @description Total vs relevant experience (internships and work-study included).
+         */
+        ExperienceSummary: {
+            /** Total Months */
+            total_months: number;
+            /** Relevant Months */
+            relevant_months: number;
+            /** Relevant Ids */
+            relevant_ids: string[];
+            /** Required Years */
+            required_years: number | null;
+        };
+        /** Gap */
+        Gap: {
+            /** Text */
+            text: string;
+            /** Requirement */
+            requirement: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_documented" | "confirmed";
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "major" | "minor";
+            /** Evidence Ids */
+            evidence_ids: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -530,13 +600,22 @@ export interface components {
             penalty: number;
             /** Capped */
             capped: boolean;
+            /** Score Before Cap */
+            score_before_cap: number;
+            /** Cap */
+            cap: number | null;
             /** Components */
             components: components["schemas"]["Component"][];
+            /** Weights Adjusted */
+            weights_adjusted: boolean;
+            /** Notes */
+            notes: string[];
             similarity: components["schemas"]["Similarity"];
             coverage: components["schemas"]["Coverage"];
             /** Preferences */
             preferences: components["schemas"]["PrefCheck"][];
             rubric: components["schemas"]["Rubric"];
+            experience: components["schemas"]["ExperienceSummary"];
             /** Evidence */
             evidence: {
                 [key: string]: string;
@@ -604,6 +683,8 @@ export interface components {
             text: string;
             /** Evidence Ids */
             evidence_ids: string[];
+            /** Quote */
+            quote: string | null;
         };
         /** PrefCheck */
         PrefCheck: {
@@ -616,7 +697,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "ok" | "mismatch" | "unknown" | "n/a";
+            status: "ok" | "mismatch" | "uncertain" | "unknown" | "n/a";
             /** Detail */
             detail: string;
             /**
@@ -629,6 +710,14 @@ export interface components {
              * @default false
              */
             caps_score: boolean;
+            /**
+             * Basis
+             * @default none
+             * @enum {string}
+             */
+            basis: "rule" | "ai" | "none";
+            /** Evidence */
+            evidence: string | null;
         };
         /**
          * Preferences
@@ -728,19 +817,22 @@ export interface components {
             fit: number;
             /** Summary */
             summary: string;
+            /** Dimensions */
+            dimensions: components["schemas"]["Dimension"][];
             /** Strengths */
             strengths: components["schemas"]["Point"][];
             /** Gaps */
-            gaps: components["schemas"]["Point"][];
+            gaps: components["schemas"]["Gap"][];
             /** Red Flags */
             red_flags: string[];
-            /**
-             * Dropped Ungrounded
-             * @default 0
-             */
+            /** Dropped Ungrounded */
             dropped_ungrounded: number;
         };
-        /** Similarity */
+        /**
+         * Similarity
+         * @description Semantic relevance: how close the posting is to your CV's wording and topics. This is not a
+         *     match percentage: a high value only says the CV talks about the same things.
+         */
         Similarity: {
             /** Score */
             score: number | null;
@@ -748,6 +840,12 @@ export interface components {
             mean_top_cosine: number | null;
             /** Top Items */
             top_items: components["schemas"]["TopItem"][];
+            /** Bounds Low */
+            bounds_low: number;
+            /** Bounds High */
+            bounds_high: number;
+            /** Saturated */
+            saturated: ("low" | "high") | null;
         };
         /** SkillGroup */
         SkillGroup: {
@@ -766,12 +864,14 @@ export interface components {
             /** Skill */
             skill: string;
             /**
-             * Via
+             * Level
              * @enum {string}
              */
-            via: "skill-list" | "text";
+            level: "demonstrated" | "listed" | "mentioned";
             /** Evidence Ids */
             evidence_ids: string[];
+            /** Snippet */
+            snippet: string | null;
         };
         /** TopItem */
         TopItem: {

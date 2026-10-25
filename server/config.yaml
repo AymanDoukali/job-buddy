@@ -10,3 +10,12 @@ ai:
   timeout_seconds: 60
   max_retries: 2          # transport retries (429 / 5xx / network), done by the OpenAI SDK
   structured_mode: json   # how Instructor asks for JSON: json | md_json | tools
+
+match:
+  # Semantic relevance: mean cosine of the job with your top_k closest profile items, mapped
+  # linearly from [cosine_low, cosine_high] to 0-100. These are first guesses for Qwen3 and can
+  # saturate (everything relevant at 100): calibrate them from your own ratings with
+  #   uv run python -m app.evaluate report
+  cosine_low: 0.30
+  cosine_high: 0.70
+  top_k: 3

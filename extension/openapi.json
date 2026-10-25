@@ -628,6 +628,10 @@
             "type": "string",
             "title": "Label"
           },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
           "score": {
             "anyOf": [
               {
@@ -639,20 +643,36 @@
             ],
             "title": "Score"
           },
+          "default_weight": {
+            "type": "number",
+            "title": "Default Weight"
+          },
           "weight": {
             "type": "number",
             "title": "Weight"
+          },
+          "points": {
+            "type": "number",
+            "title": "Points"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
           }
         },
         "type": "object",
         "required": [
           "key",
           "label",
+          "description",
           "score",
-          "weight"
+          "default_weight",
+          "weight",
+          "points",
+          "available"
         ],
         "title": "Component",
-        "description": "One ingredient of the base score. `weight` is the share it really got (0 if unavailable)."
+        "description": "One ingredient of the base score.\n\n`weight` is the share it really got; it differs from `default_weight` when another component\nwas unavailable. `points` = weight x score, so the points of all components add up to the base."
       },
       "Coverage": {
         "properties": {
@@ -674,12 +694,12 @@
             "type": "array",
             "title": "Required Matched"
           },
-          "required_missing": {
+          "required_undocumented": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Required Missing"
+            "title": "Required Undocumented"
           },
           "nice_matched": {
             "items": {
@@ -688,23 +708,84 @@
             "type": "array",
             "title": "Nice Matched"
           },
-          "nice_missing": {
+          "nice_undocumented": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Nice Missing"
+            "title": "Nice Undocumented"
+          },
+          "contradicted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Contradicted"
           }
         },
         "type": "object",
         "required": [
           "score",
           "required_matched",
-          "required_missing",
+          "required_undocumented",
           "nice_matched",
-          "nice_missing"
+          "nice_undocumented",
+          "contradicted"
         ],
-        "title": "Coverage"
+        "title": "Coverage",
+        "description": "How much of what the job asks for your profile documents. \"Undocumented\" means the profile\ndoes not say, not that you lack the skill."
+      },
+      "Dimension": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "relevant_experience",
+              "proficiency",
+              "seniority",
+              "transferability"
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids"
+          },
+          "grounded": {
+            "type": "boolean",
+            "title": "Grounded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "score",
+          "weight",
+          "reason",
+          "evidence_ids",
+          "grounded"
+        ],
+        "title": "Dimension"
       },
       "Education": {
         "properties": {
@@ -852,6 +933,89 @@
         ],
         "title": "Experience",
         "description": "One professional experience. `id` is stable: CV blocks and tailoring refer to it."
+      },
+      "ExperienceSummary": {
+        "properties": {
+          "total_months": {
+            "type": "integer",
+            "title": "Total Months"
+          },
+          "relevant_months": {
+            "type": "integer",
+            "title": "Relevant Months"
+          },
+          "relevant_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Relevant Ids"
+          },
+          "required_years": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Years"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_months",
+          "relevant_months",
+          "relevant_ids",
+          "required_years"
+        ],
+        "title": "ExperienceSummary",
+        "description": "Total vs relevant experience (internships and work-study included)."
+      },
+      "Gap": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_documented",
+              "confirmed"
+            ],
+            "title": "Status"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "major",
+              "minor"
+            ],
+            "title": "Severity"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "requirement",
+          "status",
+          "severity",
+          "evidence_ids"
+        ],
+        "title": "Gap"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1513,12 +1677,38 @@
             "type": "boolean",
             "title": "Capped"
           },
+          "score_before_cap": {
+            "type": "integer",
+            "title": "Score Before Cap"
+          },
+          "cap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap"
+          },
           "components": {
             "items": {
               "$ref": "#/components/schemas/Component"
             },
             "type": "array",
             "title": "Components"
+          },
+          "weights_adjusted": {
+            "type": "boolean",
+            "title": "Weights Adjusted"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
           },
           "similarity": {
             "$ref": "#/components/schemas/Similarity"
@@ -1535,6 +1725,9 @@
           },
           "rubric": {
             "$ref": "#/components/schemas/Rubric"
+          },
+          "experience": {
+            "$ref": "#/components/schemas/ExperienceSummary"
           },
           "evidence": {
             "additionalProperties": {
@@ -1577,11 +1770,16 @@
           "base_score",
           "penalty",
           "capped",
+          "score_before_cap",
+          "cap",
           "components",
+          "weights_adjusted",
+          "notes",
           "similarity",
           "coverage",
           "preferences",
           "rubric",
+          "experience",
           "evidence",
           "models",
           "cost_usd",
@@ -1737,12 +1935,24 @@
             },
             "type": "array",
             "title": "Evidence Ids"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
           }
         },
         "type": "object",
         "required": [
           "text",
-          "evidence_ids"
+          "evidence_ids",
+          "quote"
         ],
         "title": "Point"
       },
@@ -1764,6 +1974,7 @@
             "enum": [
               "ok",
               "mismatch",
+              "uncertain",
               "unknown",
               "n/a"
             ],
@@ -1782,6 +1993,27 @@
             "type": "boolean",
             "title": "Caps Score",
             "default": false
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "ai",
+              "none"
+            ],
+            "title": "Basis",
+            "default": "none"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
           }
         },
         "type": "object",
@@ -1790,7 +2022,9 @@
           "status",
           "detail",
           "penalty",
-          "caps_score"
+          "caps_score",
+          "basis",
+          "evidence"
         ],
         "title": "PrefCheck"
       },
@@ -2061,6 +2295,13 @@
             "type": "string",
             "title": "Summary"
           },
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/Dimension"
+            },
+            "type": "array",
+            "title": "Dimensions"
+          },
           "strengths": {
             "items": {
               "$ref": "#/components/schemas/Point"
@@ -2070,7 +2311,7 @@
           },
           "gaps": {
             "items": {
-              "$ref": "#/components/schemas/Point"
+              "$ref": "#/components/schemas/Gap"
             },
             "type": "array",
             "title": "Gaps"
@@ -2084,14 +2325,14 @@
           },
           "dropped_ungrounded": {
             "type": "integer",
-            "title": "Dropped Ungrounded",
-            "default": 0
+            "title": "Dropped Ungrounded"
           }
         },
         "type": "object",
         "required": [
           "fit",
           "summary",
+          "dimensions",
           "strengths",
           "gaps",
           "red_flags",
@@ -2129,15 +2370,42 @@
             },
             "type": "array",
             "title": "Top Items"
+          },
+          "bounds_low": {
+            "type": "number",
+            "title": "Bounds Low"
+          },
+          "bounds_high": {
+            "type": "number",
+            "title": "Bounds High"
+          },
+          "saturated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saturated"
           }
         },
         "type": "object",
         "required": [
           "score",
           "mean_top_cosine",
-          "top_items"
+          "top_items",
+          "bounds_low",
+          "bounds_high",
+          "saturated"
         ],
-        "title": "Similarity"
+        "title": "Similarity",
+        "description": "Semantic relevance: how close the posting is to your CV's wording and topics. This is not a\nmatch percentage: a high value only says the CV talks about the same things."
       },
       "SkillGroup": {
         "properties": {
@@ -2174,13 +2442,14 @@
             "type": "string",
             "title": "Skill"
           },
-          "via": {
+          "level": {
             "type": "string",
             "enum": [
-              "skill-list",
-              "text"
+              "demonstrated",
+              "listed",
+              "mentioned"
             ],
-            "title": "Via"
+            "title": "Level"
           },
           "evidence_ids": {
             "items": {
@@ -2188,13 +2457,25 @@
             },
             "type": "array",
             "title": "Evidence Ids"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet"
           }
         },
         "type": "object",
         "required": [
           "skill",
-          "via",
-          "evidence_ids"
+          "level",
+          "evidence_ids",
+          "snippet"
         ],
         "title": "SkillHit"
       },

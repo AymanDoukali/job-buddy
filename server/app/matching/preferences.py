@@ -1,18 +1,29 @@
 """Preference filters: the job against what the user said they want.
 
-Only clear cases are decided here. A region like "Île-de-France" vs a city, or a free-text
-deal-breaker, need judgement: those stay "unknown" until the LLM pass answers (see scoring.py).
+A penalty needs a CONFIRMED incompatibility: an explicit value in the posting that contradicts an
+explicit preference of the user, found by a deterministic rule. Anything weaker is reported as
+"uncertain" or "unknown" and costs nothing:
+
+- the job does not say              -> unknown
+- the extractor was only guessing   -> uncertain (job.confidence == "low")
+- cities vs regions (Nanterre in Île-de-France): text cannot decide; the AI may, but an AI-only
+  verdict is penalised less and only when the posting states a physical presence is required.
+- deal-breakers: only a keyword the posting states (not negated), or an AI verdict backed by an
+  excerpt that really is in the posting, can cap the score (see `rule_deal_breakers` and llm.py).
 """
 
-from app.matching.normalize import fold
+from app.matching.normalize import fold, is_negated, sentences, term_pattern, words
 from app.matching.schemas import PrefCheck
 from app.models import Job
 from app.profile_schema import Preferences
 
-PENALTY = {"location": 15, "work_mode": 10, "contract": 15}
+PENALTY = {"work_mode": 10, "contract": 15}
+LOCATION_PENALTY_AI = 8  # an AI-judged location mismatch, which no rule confirms
 # A job paying a bit under your minimum is a smaller problem than one paying far under it.
 SALARY_PENALTY_NEAR, SALARY_PENALTY_FAR = 15, 25
 SALARY_NEAR_RATIO = 0.9
+# Deal-breakers of at most this many words are also searched as keywords in the posting.
+KEYWORD_MAX_WORDS = 3
 
 # Hours/days/weeks/months in a working year (French conventions: 35 h weeks, 218 working days).
 _PER_YEAR = {"hour": 1820, "day": 218, "week": 52, "month": 12, "year": 1}
@@ -51,25 +62,80 @@ def _currency(c: str | None) -> str:
     return {"€": "EUR", "$": "USD", "£": "GBP"}.get((c or "").strip(), (c or "").strip().upper())
 
 
+def _reliable(job: Job) -> bool:
+    """Were the job's structured fields read from the page, or guessed by the fallback extractor?"""
+    return job.confidence != "low"
+
+
+def _mismatch(job: Job, key: str, detail: str, penalty: int) -> PrefCheck:
+    """A contradiction between explicit values; 'uncertain' if the fields were only guessed."""
+    if _reliable(job):
+        return PrefCheck(key=key, status="mismatch", detail=detail, penalty=penalty, basis="rule")
+    return PrefCheck(
+        key=key,
+        status="uncertain",
+        detail=f"{detail} Not counted: the page had no structured data, so this may be wrong.",
+        basis="rule",
+    )
+
+
 def check_location(job: Job, prefs: Preferences) -> PrefCheck:
     if not prefs.locations:
         return PrefCheck(key="location", status="n/a", detail="No preferred location set.")
     if job.remote_mode == "remote":
         return PrefCheck(
-            key="location", status="ok", detail="Remote job: location does not matter."
+            key="location",
+            status="ok",
+            detail="Remote job: location does not matter.",
+            basis="rule",
         )
     if not job.location:
         return PrefCheck(key="location", status="unknown", detail="The job gives no location.")
     where = fold(job.location)
     for pref in prefs.locations:
         if fold(pref) and fold(pref) in where:
-            return PrefCheck(key="location", status="ok", detail=f"{job.location} matches {pref}.")
-    # Cities vs regions (Nanterre in Île-de-France) cannot be decided by text alone.
+            return PrefCheck(
+                key="location",
+                status="ok",
+                detail=f"{job.location} matches {pref}.",
+                basis="rule",
+            )
+    # Cities vs regions (Nanterre in Île-de-France) cannot be decided by text alone: left to the AI.
     return PrefCheck(
         key="location",
-        status="unknown",
+        status="uncertain",
         detail=f"{job.location}: not obviously within {', '.join(prefs.locations)}.",
     )
+
+
+def settle_location(check: PrefCheck, job: Job, fit: str) -> PrefCheck:
+    """Fold the AI's judgement into a location check the text could not decide."""
+    if check.status != "uncertain" or check.basis == "rule":
+        return check
+    if fit == "match":
+        return PrefCheck(
+            key="location", status="ok", detail=check.detail + " AI: within them.", basis="ai"
+        )
+    if fit == "no_match":
+        # Penalised only when the posting itself says presence on site is expected.
+        if job.remote_mode in ("onsite", "hybrid") and _reliable(job):
+            return PrefCheck(
+                key="location",
+                status="mismatch",
+                detail=f"{check.detail} AI: outside them, and the job is {job.remote_mode}.",
+                penalty=LOCATION_PENALTY_AI,
+                basis="ai",
+            )
+        return PrefCheck(
+            key="location",
+            status="uncertain",
+            detail=(
+                f"{check.detail} AI: probably outside them, but the job does not state that "
+                "presence on site is required, so it is not counted."
+            ),
+            basis="ai",
+        )
+    return check
 
 
 def check_work_mode(job: Job, prefs: Preferences) -> PrefCheck:
@@ -78,12 +144,17 @@ def check_work_mode(job: Job, prefs: Preferences) -> PrefCheck:
     if not job.remote_mode:
         return PrefCheck(key="work_mode", status="unknown", detail="The job does not say.")
     if job.remote_mode in prefs.remote_modes:
-        return PrefCheck(key="work_mode", status="ok", detail=f"{job.remote_mode} is acceptable.")
-    return PrefCheck(
-        key="work_mode",
-        status="mismatch",
-        detail=f"Job is {job.remote_mode}; you accept {', '.join(prefs.remote_modes)}.",
-        penalty=PENALTY["work_mode"],
+        return PrefCheck(
+            key="work_mode",
+            status="ok",
+            detail=f"{job.remote_mode} is acceptable.",
+            basis="rule",
+        )
+    return _mismatch(
+        job,
+        "work_mode",
+        f"Job is {job.remote_mode}; you accept {', '.join(prefs.remote_modes)}.",
+        PENALTY["work_mode"],
     )
 
 
@@ -101,12 +172,14 @@ def check_contract(job: Job, prefs: Preferences) -> PrefCheck:
             detail=f"Contract type not recognised ({job.employment_type or 'not stated'}).",
         )
     if offered & wanted:
-        return PrefCheck(key="contract", status="ok", detail=f"{', '.join(sorted(offered))}.")
-    return PrefCheck(
-        key="contract",
-        status="mismatch",
-        detail=f"Job is {', '.join(sorted(offered))}; you want {', '.join(prefs.contract_types)}.",
-        penalty=PENALTY["contract"],
+        return PrefCheck(
+            key="contract", status="ok", detail=f"{', '.join(sorted(offered))}.", basis="rule"
+        )
+    return _mismatch(
+        job,
+        "contract",
+        f"Job is {', '.join(sorted(offered))}; you want {', '.join(prefs.contract_types)}.",
+        PENALTY["contract"],
     )
 
 
@@ -134,23 +207,45 @@ def check_salary(job: Job, prefs: Preferences) -> PrefCheck:
             key="salary",
             status="ok",
             detail=f"Up to {offered_top:,.0f} {cur}/year vs your {wanted:,.0f} minimum{note}.",
+            basis="rule",
         )
-    penalty = (
-        SALARY_PENALTY_NEAR if offered_top >= wanted * SALARY_NEAR_RATIO else SALARY_PENALTY_FAR
-    )
-    return PrefCheck(
-        key="salary",
-        status="mismatch",
-        detail=f"Up to {offered_top:,.0f} {cur}/year, below your {wanted:,.0f} minimum.",
-        penalty=penalty,
+    near = offered_top >= wanted * SALARY_NEAR_RATIO
+    return _mismatch(
+        job,
+        "salary",
+        f"Up to {offered_top:,.0f} {cur}/year, below your {wanted:,.0f} minimum.",
+        SALARY_PENALTY_NEAR if near else SALARY_PENALTY_FAR,
     )
 
 
 def check_preferences(job: Job, prefs: Preferences) -> list[PrefCheck]:
-    """Everything decidable without the LLM. Deal-breakers come from the rubric pass."""
+    """Everything decidable without the LLM. Deal-breakers are handled separately."""
     return [
         check_location(job, prefs),
         check_work_mode(job, prefs),
         check_contract(job, prefs),
         check_salary(job, prefs),
     ]
+
+
+# -- deal-breakers --------------------------------------------------------------------------------
+def rule_deal_breakers(job: Job, deal_breakers: list[str]) -> list[tuple[str, str]]:
+    """Short deal-breakers (a word or two: "astreinte") found in the posting, not negated.
+
+    Returns (deal-breaker, the sentence that contains it). "Pas d'astreinte" does not trigger
+    "astreinte". Long, descriptive deal-breakers cannot be matched by words: the AI judges those,
+    and must quote the posting to be believed (llm.py).
+    """
+    hits: list[tuple[str, str]] = []
+    posting = f"{job.title}. {job.description_text}"
+    for db in deal_breakers:
+        folded_db = fold(db)
+        if not folded_db or len(words(folded_db)) > KEYWORD_MAX_WORDS:
+            continue
+        pattern = term_pattern(folded_db)
+        for sentence in sentences(posting):
+            f = fold(sentence)
+            if any(not is_negated(f, m.start()) for m in pattern.finditer(f)):
+                hits.append((db, sentence[:240]))
+                break
+    return hits

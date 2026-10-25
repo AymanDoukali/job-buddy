@@ -1,0 +1,197 @@
+{
+  "about": "Synthetic, author-labelled regression cases for the DETERMINISTIC parts of matching (skill evidence levels, preference statuses, keyword deal-breakers). The profile and jobs are invented. The labels are the author's reading of what each rule should do, not human relevance judgements: they guard against regressions and known false-positive traps. Ranking quality needs the user's own ratings: python -m app.evaluate report.",
+  "profile": {
+    "summary": "Ingénieur IA, passionné par le NLP.",
+    "experiences": [
+      {
+        "id": "exp-ai",
+        "company": "Acme AI",
+        "title": "AI Engineer",
+        "start": "2023-09",
+        "end": "2025-06",
+        "bullets": [
+          "Développement d'applications LLM avec FastAPI et Docker",
+          "Mise en place de pipelines CI/CD sur GitLab",
+          "Analyses statistiques avec Python, R et SQL",
+          "Service d'ingestion développé en Go avec Docker",
+          "Pas d'expérience en Kubernetes en production"
+        ],
+        "skills": ["Python", "FastAPI", "Docker"]
+      },
+      {
+        "id": "exp-intern",
+        "company": "Beta Labs",
+        "title": "Data Intern",
+        "start": "2023-01",
+        "end": "2023-06",
+        "bullets": [
+          "J'ai appris vite et participé à l'équipe R&D",
+          "Let's go: organisation d'ateliers. Plan C en cas de besoin"
+        ],
+        "skills": ["SQL"]
+      }
+    ],
+    "skills": [{ "id": "g1", "name": "Outils", "items": ["JavaScript", "Machine Learning", "Git"] }],
+    "education": [
+      {
+        "id": "edu1",
+        "school": "Université X",
+        "degree": "Master Informatique",
+        "field": "Intelligence artificielle",
+        "notes": "Cours de NLP"
+      }
+    ],
+    "preferences": {
+      "locations": ["Nancy", "Île-de-France"],
+      "remote_modes": ["hybrid", "remote"],
+      "contract_types": ["CDI"],
+      "min_salary": 45000,
+      "salary_currency": "EUR",
+      "salary_period": "year",
+      "deal_breakers": [
+        "astreinte",
+        "Poste sans réelle dimension technique (conception / développement)"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "c01-strong-match",
+      "job": {
+        "title": "Ingénieur IA Générative",
+        "location": "Paris (75)",
+        "remote_mode": "hybrid",
+        "employment_type": "CDI",
+        "salary_min": 50000,
+        "salary_max": 60000,
+        "salary_currency": "EUR",
+        "salary_period": "year"
+      },
+      "requirements": { "required": ["Python", "Docker", "LLM", "FastAPI"], "nice": ["Kubernetes"] },
+      "expect": {
+        "skills": {
+          "Python": "demonstrated",
+          "Docker": "demonstrated",
+          "LLM": "demonstrated",
+          "FastAPI": "demonstrated",
+          "Kubernetes": "contradicted"
+        },
+        "penalties": [],
+        "uncertain": ["location"]
+      }
+    },
+    {
+      "id": "c02-cdd-vs-cdi",
+      "job": { "location": "Nancy", "remote_mode": "hybrid", "employment_type": "CDD" },
+      "expect": { "penalties": ["contract"], "uncertain": [] }
+    },
+    {
+      "id": "c03-onsite-when-hybrid-or-remote-wanted",
+      "job": { "location": "Nancy", "remote_mode": "onsite", "employment_type": "CDI" },
+      "expect": { "penalties": ["work_mode"], "uncertain": [] }
+    },
+    {
+      "id": "c04-monthly-salary-far-below-minimum",
+      "job": {
+        "location": "Nancy", "remote_mode": "hybrid", "employment_type": "CDI",
+        "salary_max": 3000, "salary_currency": "EUR", "salary_period": "month"
+      },
+      "expect": { "penalties": ["salary"], "uncertain": [] }
+    },
+    {
+      "id": "c05-monthly-salary-above-minimum",
+      "job": {
+        "location": "Nancy", "remote_mode": "hybrid", "employment_type": "CDI",
+        "salary_max": 3800, "salary_currency": "EUR", "salary_period": "month"
+      },
+      "expect": { "penalties": [], "uncertain": [] }
+    },
+    {
+      "id": "c06-guessed-fields-are-never-penalised",
+      "job": {
+        "confidence": "low", "location": "Nancy", "remote_mode": "onsite",
+        "employment_type": "CDD", "salary_max": 20000, "salary_period": "year"
+      },
+      "expect": { "penalties": [], "uncertain": ["work_mode", "contract", "salary"] }
+    },
+    {
+      "id": "c07-remote-ignores-location",
+      "job": { "location": "Lyon", "remote_mode": "remote", "employment_type": "CDI" },
+      "expect": { "penalties": [], "uncertain": [] }
+    },
+    {
+      "id": "c08-unknown-city-is-uncertain-not-penalised",
+      "job": { "location": "Lyon", "employment_type": "CDI" },
+      "expect": { "penalties": [], "uncertain": ["location"] }
+    },
+    {
+      "id": "c09-foreign-currency-cannot-be-compared",
+      "job": {
+        "location": "Nancy", "remote_mode": "hybrid", "employment_type": "CDI",
+        "salary_max": 90000, "salary_currency": "USD", "salary_period": "year"
+      },
+      "expect": { "penalties": [], "uncertain": [] }
+    },
+    {
+      "id": "c10-alternance-vs-cdi",
+      "job": { "location": "Nancy", "remote_mode": "hybrid", "employment_type": "Alternance / contrat d'apprentissage" },
+      "expect": { "penalties": ["contract"], "uncertain": [] }
+    },
+    {
+      "id": "c11-cdi-spelled-out",
+      "job": { "location": "Nancy", "remote_mode": "hybrid", "employment_type": "Contrat à durée indéterminée" },
+      "expect": { "penalties": [], "uncertain": [] }
+    },
+    {
+      "id": "c12-keyword-deal-breaker-stated",
+      "job": { "description_text": "Missions variées. Astreinte une semaine sur deux. Télétravail." },
+      "expect": { "deal_breaker_rule": ["astreinte"] }
+    },
+    {
+      "id": "c13-keyword-deal-breaker-negated",
+      "job": { "description_text": "Missions variées. Pas d'astreinte, jamais." },
+      "expect": { "deal_breaker_rule": [] }
+    },
+    {
+      "id": "c14-descriptive-deal-breaker-is-never-keyword-matched",
+      "job": { "description_text": "Poste sans réelle dimension technique (conception / développement)." },
+      "expect": { "deal_breaker_rule": [] }
+    },
+    {
+      "id": "c15-ambiguous-short-names",
+      "job": {},
+      "requirements": { "required": ["Go", "R", "AI", "C", "Rust"] },
+      "expect": {
+        "skills": {
+          "Go": "demonstrated",
+          "R": "demonstrated",
+          "AI": "demonstrated",
+          "C": "undocumented",
+          "Rust": "undocumented"
+        }
+      }
+    },
+    {
+      "id": "c16-substring-false-positives",
+      "job": {},
+      "requirements": { "required": ["Java", "Spark", "JavaScript"] },
+      "expect": { "skills": { "Java": "undocumented", "Spark": "undocumented", "JavaScript": "listed" } }
+    },
+    {
+      "id": "c17-aliases-and-evidence-levels",
+      "job": {},
+      "requirements": {
+        "required": ["apprentissage automatique", "k8s", "NLP", "Git", "CI/CD"]
+      },
+      "expect": {
+        "skills": {
+          "apprentissage automatique": "listed",
+          "k8s": "contradicted",
+          "NLP": "mentioned",
+          "Git": "listed",
+          "CI/CD": "demonstrated"
+        }
+      }
+    }
+  ]
+}

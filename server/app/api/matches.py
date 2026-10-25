@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -51,11 +51,17 @@ def get_match(job_id: int, db: Session = Depends(get_session)) -> MatchOut:
     row = latest_for_job(db, job_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This job has not been scored yet")
-    return to_out(row, job, _current_version(db))
+    out = to_out(row, job, _current_version(db))
+    if out is None:  # written by an older scoring whose shape has changed
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "The stored score is from an older version: score again"
+        )
+    return out
 
 
 @router.post("/jobs/{job_id}/match", response_model=MatchOut)
 def run_match(
+    request: Request,
     job_id: int,
     force: bool = False,
     db: Session = Depends(get_session),
@@ -69,9 +75,11 @@ def run_match(
         raise HTTPException(status.HTTP_409_CONFLICT, "Your profile is empty")
     row = latest_for_job(db, job_id)
     if row is not None and row.profile_version == version.id and not force:
-        if not is_stale(row, job, version.id):
-            return to_out(row, job, version.id)
-    return to_out(store(db, job, compute_match(db, client, job, version)), job, version.id)
+        if not is_stale(row, job, version.id) and (out := to_out(row, job, version.id)):
+            return out
+    cfg = request.app.state.match_config
+    fresh = store(db, job, compute_match(db, client, job, version, cfg))
+    return to_out(fresh, job, version.id)  # type: ignore[return-value]
 
 
 def _is_empty(profile: Profile) -> bool:

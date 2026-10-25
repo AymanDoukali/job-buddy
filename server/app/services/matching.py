@@ -2,15 +2,18 @@
 
 from datetime import UTC, datetime
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import EdenClient
+from app.config import MatchConfig
 from app.matching import embeddings
 from app.matching.llm import extract_requirements, run_rubric
-from app.matching.preferences import PENALTY, check_preferences
+from app.matching.preferences import check_preferences, rule_deal_breakers, settle_location
 from app.matching.schemas import (
     Coverage,
+    ExperienceSummary,
     MatchOut,
     MatchSummary,
     Models,
@@ -31,49 +34,69 @@ def _sum_cost(*costs: float | None) -> float | None:
     return sum(known) if known else None
 
 
-def _deal_breaker_check(deal_breakers: list[str], triggered: list[str]) -> PrefCheck:
+def _deal_breaker_check(
+    deal_breakers: list[str],
+    by_rule: list[tuple[str, str]],
+    by_ai: list[tuple[str, str]],
+    uncertain: list[str],
+) -> PrefCheck:
+    """A cap needs a confirmed deal-breaker: a keyword the posting states, or an AI verdict that
+    quotes the posting. An AI claim with no verifiable quote is shown but never caps the score."""
     if not deal_breakers:
         return PrefCheck(key="deal_breakers", status="n/a", detail="No deal-breakers set.")
-    if triggered:
+    confirmed = [
+        *(f"{d} (the posting says: “{s}”)" for d, s in by_rule),
+        *(f"{d} (AI, quoting the posting: “{q}”)" for d, q in by_ai),
+    ]
+    if confirmed:
         return PrefCheck(
             key="deal_breakers",
             status="mismatch",
-            detail="Triggers: " + "; ".join(triggered),
+            detail="Triggered: " + "; ".join(confirmed),
             caps_score=True,
+            basis="rule" if by_rule else "ai",
+            evidence=(by_rule or by_ai)[0][1],
+        )
+    if uncertain:
+        return PrefCheck(
+            key="deal_breakers",
+            status="uncertain",
+            detail=(
+                f"Possibly triggered: {'; '.join(uncertain)}. The AI could not quote the posting "
+                "to support it, so it is not counted."
+            ),
+            basis="ai",
         )
     return PrefCheck(
         key="deal_breakers",
         status="ok",
-        detail=f"None of your {len(deal_breakers)} deal-breaker(s) was detected (AI judgement).",
+        detail=f"None of your {len(deal_breakers)} deal-breaker(s) was found in the posting.",
     )
 
 
-def _settle_location(check: PrefCheck, fit: str) -> PrefCheck:
-    """Replace the text check's 'unknown' with the AI's judgement of cities vs regions."""
-    if fit == "match":
-        return PrefCheck(key="location", status="ok", detail=check.detail + " AI: within them.")
-    if fit == "no_match":
-        return PrefCheck(
-            key="location",
-            status="mismatch",
-            detail=check.detail + " AI: outside them.",
-            penalty=PENALTY["location"],
-        )
-    return check
-
-
-def compute_match(db: Session, client: EdenClient, job: Job, version: ProfileVersion) -> MatchOut:
+def compute_match(
+    db: Session, client: EdenClient, job: Job, version: ProfileVersion, cfg: MatchConfig
+) -> MatchOut:
     profile = Profile.model_validate(version.data)
     items = profile_items(profile)
+    labels = {i.id: i.label for i in items}
     jtext = job_text(job)
+    prefs = profile.preferences
 
-    # 1. What the job asks for (LLM, cached per job text) and how much of it the profile shows.
+    # 1. What the job asks for (LLM, cached per job text) and how much of it the profile documents.
     requirements, cost_req = extract_requirements(db, client, jtext)
     cov = skill_coverage(requirements.required_skills, requirements.nice_to_have_skills, profile)
 
-    # 2. Embedding similarity between the job and the profile items (cached per text).
+    # 2. Semantic relevance: embeddings of the job and of the profile's prose (cached per text).
     embed_items = [i for i in items if i.embed]
-    sim = Similarity(score=None, mean_top_cosine=None, top_items=[])
+    sim = Similarity(
+        score=None,
+        mean_top_cosine=None,
+        top_items=[],
+        bounds_low=cfg.cosine_low,
+        bounds_high=cfg.cosine_high,
+        saturated=None,
+    )
     cost_emb = None
     if embed_items:
         embedded = embeddings.embed_cached(
@@ -83,68 +106,95 @@ def compute_match(db: Session, client: EdenClient, job: Job, version: ProfileVer
         ranked = embeddings.rank_items(
             embedded.vectors[0], embedded.vectors[1:], [i.id for i in embed_items]
         )
-        top = ranked[: embeddings.TOP_K]
+        top = ranked[: cfg.top_k]
         mean_top = sum(c for _, c in top) / len(top)
-        labels = {i.id: i.label for i in items}
-        sim = Similarity(
-            score=embeddings.cosine_to_score(mean_top),
-            mean_top_cosine=round(mean_top, 4),
-            top_items=[TopItem(id=i, label=labels[i], cosine=round(c, 4)) for i, c in top],
-        )
+        sim.score = embeddings.cosine_to_score(mean_top, cfg.cosine_low, cfg.cosine_high)
+        sim.mean_top_cosine = round(mean_top, 4)
+        sim.saturated = embeddings.saturation(mean_top, cfg.cosine_low, cfg.cosine_high)
+        sim.top_items = [TopItem(id=i, label=labels[i], cosine=round(c, 4)) for i, c in top]
 
-    # 3. Preference filters, then the rubric pass which also settles what text cannot.
-    prefs = profile.preferences
+    # 3. Preferences. Rules first: explicit values, and keyword deal-breakers in the posting.
     checks = check_preferences(job, prefs)
     location = next(c for c in checks if c.key == "location")
-    ask_location = location.status == "unknown" and bool(job.location)
-    rubric, location_fit, triggered, cost_rub = run_rubric(
+    ask_location = location.status == "uncertain" and bool(job.location)
+    by_rule = rule_deal_breakers(job, prefs.deal_breakers)
+    ruled = {d for d, _ in by_rule}
+    ask_breakers = [d for d in prefs.deal_breakers if d not in ruled]
+
+    # 4. The AI assessment, which also judges what rules cannot (cities vs regions, descriptive
+    #    deal-breakers) and must back those judgements with quotes.
+    ai = run_rubric(
         client,
         job_text=jtext,
         items=items,
         requirements=requirements,
-        required_missing=cov.required_missing,
-        experience_years=experience_months(profile) / 12,
+        undocumented=cov.required_undocumented,
+        total_experience_years=experience_months(profile) / 12,
         preferred_locations=prefs.locations,
         ask_location=ask_location,
         job_location=job.location,
-        deal_breakers=prefs.deal_breakers,
+        deal_breakers=ask_breakers,
     )
+    rubric = ai.rubric
     if ask_location:
-        checks = [_settle_location(c, location_fit) if c.key == "location" else c for c in checks]
-    checks.append(_deal_breaker_check(prefs.deal_breakers, triggered))
+        checks = [
+            settle_location(c, job, ai.location_fit) if c.key == "location" else c for c in checks
+        ]
+    checks.append(
+        _deal_breaker_check(
+            prefs.deal_breakers, by_rule, ai.confirmed_breakers, ai.uncertain_breakers
+        )
+    )
 
-    score, base, penalty, capped, components = combine(
-        {"similarity": sim.score, "coverage": cov.score, "rubric": rubric.fit}, checks
+    unavailable = {}
+    if cov.score is None:
+        unavailable["coverage"] = "the posting lists no specific skills"
+    if sim.score is None:
+        unavailable["similarity"] = "your profile has no experience, project, education or summary"
+    combined = combine(
+        {"similarity": sim.score, "coverage": cov.score, "rubric": rubric.fit}, checks, unavailable
     )
 
     cited = {i for p in [*rubric.strengths, *rubric.gaps] for i in p.evidence_ids}
-    cited |= {i.id for i in sim.top_items}
+    cited |= {i for d in rubric.dimensions for i in d.evidence_ids}
+    cited |= {i.id for i in sim.top_items} | set(ai.relevant_ids)
     cited |= {i for m in [*cov.required_matched, *cov.nice_matched] for i in m.evidence_ids}
-    evidence = {i.id: i.label for i in items if i.id in cited}
+    evidence = {i: labels[i] for i in cited if i in labels}
 
-    cfg = client.cfg
+    cfg_ai = client.cfg
     return MatchOut(
         job_id=job.id,
         profile_version=version.id,
-        score=score,
-        verdict=verdict_for(score),
-        base_score=base,
-        penalty=penalty,
-        capped=capped,
-        components=components,
+        score=combined.score,
+        verdict=verdict_for(combined.score),
+        base_score=combined.base,
+        penalty=combined.penalty,
+        capped=combined.capped,
+        score_before_cap=combined.score_before_cap,
+        cap=combined.cap,
+        components=combined.components,
+        weights_adjusted=combined.weights_adjusted,
+        notes=combined.notes,
         similarity=sim,
         coverage=Coverage(
             score=cov.score,
             required_matched=[SkillHit(**vars(m)) for m in cov.required_matched],
-            required_missing=cov.required_missing,
+            required_undocumented=cov.required_undocumented,
             nice_matched=[SkillHit(**vars(m)) for m in cov.nice_matched],
-            nice_missing=cov.nice_missing,
+            nice_undocumented=cov.nice_undocumented,
+            contradicted=cov.contradicted,
         ),
         preferences=checks,
         rubric=rubric,
+        experience=ExperienceSummary(
+            total_months=experience_months(profile),
+            relevant_months=experience_months(profile, only_ids=set(ai.relevant_ids)),
+            relevant_ids=ai.relevant_ids,
+            required_years=requirements.min_years_experience,
+        ),
         evidence=evidence,
-        models=Models(chat=cfg.chat_model, embedding=cfg.embedding_model),
-        cost_usd=_sum_cost(cost_req, cost_emb, cost_rub),
+        models=Models(chat=cfg_ai.chat_model, embedding=cfg_ai.embedding_model),
+        cost_usd=_sum_cost(cost_req, cost_emb, ai.cost),
         created_at=datetime.now(UTC),
     )
 
@@ -157,8 +207,12 @@ def is_stale(row: JobMatch, job: Job, current_version: int) -> bool:
     )
 
 
-def to_out(row: JobMatch, job: Job, current_version: int) -> MatchOut:
-    out = MatchOut.model_validate(row.result)
+def to_out(row: JobMatch, job: Job, current_version: int) -> MatchOut | None:
+    """The stored match, or None if it was written by an older scoring whose shape has changed."""
+    try:
+        out = MatchOut.model_validate(row.result)
+    except ValidationError:
+        return None
     out.stale = is_stale(row, job, current_version)
     return out
 

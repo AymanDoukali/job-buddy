@@ -1,9 +1,14 @@
-"""Embeddings with a persistent cache, and similarity between a job and profile items."""
+"""Embeddings with a persistent cache, and the semantic relevance between a job and profile items.
+
+Semantic relevance answers one question: how close are the posting's topics and wording to parts
+of the CV? It is NOT a probability of being a good match; it is one third of the evidence.
+"""
 
 import hashlib
 import math
 from array import array
 from dataclasses import dataclass
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,11 +22,6 @@ JOB_INSTRUCTION = (
     "Instruct: Given a job posting, retrieve the parts of a candidate's CV that show they can do it"
     "\nQuery: "
 )
-
-# Cosine similarity -> 0-100. These bounds are a first guess for Qwen3 (unrelated pairs ~0.2,
-# a good match ~0.6): the raw value is stored with every match so they can be tuned on real data.
-COSINE_LOW, COSINE_HIGH = 0.30, 0.70
-TOP_K = 3
 
 
 @dataclass
@@ -72,9 +72,23 @@ def cosine(a: list[float], b: list[float]) -> float:
     return dot / (na * nb) if na and nb else 0.0
 
 
-def cosine_to_score(mean_top: float) -> int:
-    span = (mean_top - COSINE_LOW) / (COSINE_HIGH - COSINE_LOW)
+def cosine_to_score(mean_top: float, low: float, high: float) -> int:
+    """Linear map of the raw cosine from [low, high] to 0-100 (clamped)."""
+    span = (mean_top - low) / (high - low)
     return round(100 * min(1.0, max(0.0, span)))
+
+
+def saturation(mean_top: float, low: float, high: float) -> Literal["low", "high"] | None:
+    """Whether the raw value fell outside the bounds, i.e. the score is clamped and hides detail.
+
+    A job stuck at 100 may be much better than the bound, one stuck at 0 much worse: the raw
+    cosine tells them apart, and many saturated scores mean the bounds need calibrating.
+    """
+    if mean_top >= high:
+        return "high"
+    if mean_top <= low:
+        return "low"
+    return None
 
 
 def rank_items(

@@ -44,7 +44,12 @@ button.link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px
 .score-badge.none { background: color-mix(in srgb, currentColor 20%, transparent); color: inherit; }
 .summary { margin: 0; font-size: 13px; }
 .parts, .points, .prefs { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
-.parts li { display: grid; grid-template-columns: 110px 1fr 70px; gap: 8px; align-items: center; }
+.parts li { display: grid; grid-template-columns: 110px 1fr 28px auto; gap: 8px; align-items: center; }
+.parts .weight { text-align: right; white-space: nowrap; }
+.quote { font-style: italic; font-size: 12px; opacity: 0.85; margin: 2px 0; }
+.pref-icon.uncertain { color: #c98a00; }
+.chip.level-listed { background: color-mix(in srgb, #1a9e4b 14%, transparent); }
+.chip.level-mentioned { background: color-mix(in srgb, #1a9e4b 8%, transparent); }
 .bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 15%, transparent); overflow: hidden; }
 .bar > span { display: block; height: 100%; background: #3b78e7; }
 .prefs li { display: flex; gap: 6px; }
