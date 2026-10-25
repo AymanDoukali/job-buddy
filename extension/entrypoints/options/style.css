@@ -1,0 +1,34 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; --line: color-mix(in srgb, currentColor 22%, transparent); }
+body { margin: 0; }
+main { max-width: 880px; margin: 0 auto; padding: 0 16px 64px; display: grid; gap: 12px; }
+h1 { font-size: 20px; margin: 0; }
+.ver { font-size: 12px; font-weight: 400; opacity: 0.65; margin-left: 8px; }
+.bar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; background: Canvas; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.bar-actions { display: flex; gap: 8px; align-items: center; }
+.dirty { font-size: 12px; color: #e0a100; font-weight: 600; }
+button { padding: 6px 12px; font: inherit; cursor: pointer; }
+button.primary { background: #1a73e8; color: #fff; border: 0; border-radius: 6px; }
+button:disabled { opacity: 0.5; cursor: default; }
+.msg { margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+.msg.ok { background: color-mix(in srgb, #1a9e4b 18%, transparent); }
+.msg.bad { background: color-mix(in srgb, #d93025 18%, transparent); }
+.hint { font-size: 12px; opacity: 0.75; margin: 4px 0; }
+.section { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 12px; }
+.section > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; }
+.count { font-weight: 400; opacity: 0.6; font-size: 12px; margin-left: 4px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 8px; }
+.field { display: grid; gap: 2px; font-size: 13px; align-content: start; }
+.field.wide { grid-column: 1 / -1; }
+.field > span { opacity: 0.75; }
+.field em { font-style: normal; opacity: 0.7; }
+input, textarea, select { font: inherit; padding: 6px 8px; box-sizing: border-box; width: 100%; }
+input[type="checkbox"] { width: auto; }
+textarea { resize: vertical; }
+.inline { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.check { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 12px; margin-top: 8px; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.actions { display: flex; gap: 4px; }
+.actions button { padding: 2px 8px; }
+.add { margin-top: 8px; }
+@media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }

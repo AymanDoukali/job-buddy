@@ -83,10 +83,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Profile
+         * @description The current profile (an empty one, version 0, until the first save).
+         */
+        get: operations["get_profile_profile_get"];
+        /**
+         * Save Profile
+         * @description Save as a new version. Saving identical data again does not create a version.
+         */
+        put: operations["save_profile_profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Certification */
+        Certification: {
+            /** Id */
+            id: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Issuer
+             * @default
+             */
+            issuer: string;
+            /** Date */
+            date?: string | null;
+        };
+        /** Education */
+        Education: {
+            /** Id */
+            id: string;
+            /**
+             * School
+             * @default
+             */
+            school: string;
+            /**
+             * Degree
+             * @default
+             */
+            degree: string;
+            /**
+             * Field
+             * @default
+             */
+            field: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /** Start */
+            start?: string | null;
+            /** End */
+            end?: string | null;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+        };
+        /**
+         * Experience
+         * @description One professional experience. `id` is stable: CV blocks and tailoring refer to it.
+         */
+        Experience: {
+            /** Id */
+            id: string;
+            /**
+             * Company
+             * @default
+             */
+            company: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /** Start */
+            start?: string | null;
+            /** End */
+            end?: string | null;
+            /** Bullets */
+            bullets?: string[];
+            /** Skills */
+            skills?: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -98,6 +204,31 @@ export interface components {
             status: string;
             /** Version */
             version: string;
+        };
+        /** Identity */
+        Identity: {
+            /**
+             * Full Name
+             * @default
+             */
+            full_name: string;
+            /**
+             * Email
+             * @default
+             */
+            email: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /** Links */
+            links?: components["schemas"]["Link"][];
         };
         /**
          * JobIn
@@ -225,6 +356,141 @@ export interface components {
             job: components["schemas"]["JobOut"];
             /** Created */
             created: boolean;
+        };
+        /** Language */
+        Language: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Level
+             * @default
+             */
+            level: string;
+        };
+        /** Link */
+        Link: {
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+        };
+        /**
+         * Preferences
+         * @description What the user wants. Drives the matching score's filters (step 5).
+         */
+        Preferences: {
+            /** Target Titles */
+            target_titles?: string[];
+            /** Locations */
+            locations?: string[];
+            /** Remote Modes */
+            remote_modes?: ("onsite" | "hybrid" | "remote")[];
+            /** Contract Types */
+            contract_types?: string[];
+            /** Min Salary */
+            min_salary?: number | null;
+            /**
+             * Salary Currency
+             * @default EUR
+             */
+            salary_currency: string;
+            /**
+             * Salary Period
+             * @default year
+             * @enum {string}
+             */
+            salary_period: "hour" | "day" | "month" | "year";
+            /** Deal Breakers */
+            deal_breakers?: string[];
+            /**
+             * Work Authorization
+             * @default
+             */
+            work_authorization: string;
+            /**
+             * Notice Period
+             * @default
+             */
+            notice_period: string;
+        };
+        /** Profile */
+        Profile: {
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            identity?: components["schemas"]["Identity"];
+            /** Experiences */
+            experiences?: components["schemas"]["Experience"][];
+            /** Projects */
+            projects?: components["schemas"]["Project"][];
+            /** Education */
+            education?: components["schemas"]["Education"][];
+            /** Skills */
+            skills?: components["schemas"]["SkillGroup"][];
+            /** Languages */
+            languages?: components["schemas"]["Language"][];
+            /** Certifications */
+            certifications?: components["schemas"]["Certification"][];
+            preferences?: components["schemas"]["Preferences"];
+        };
+        /** ProfileOut */
+        ProfileOut: {
+            /** Version */
+            version: number;
+            /** Updated At */
+            updated_at: string | null;
+            profile: components["schemas"]["Profile"];
+        };
+        /** Project */
+        Project: {
+            /** Id */
+            id: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Start */
+            start?: string | null;
+            /** End */
+            end?: string | null;
+            /** Bullets */
+            bullets?: string[];
+            /** Skills */
+            skills?: string[];
+        };
+        /** SkillGroup */
+        SkillGroup: {
+            /** Id */
+            id: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Items */
+            items?: string[];
         };
         /** ValidationError */
         ValidationError: {
@@ -400,6 +666,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_profile_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+        };
+    };
+    save_profile_profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Profile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
             };
             /** @description Validation Error */
             422: {

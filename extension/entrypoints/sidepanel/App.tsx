@@ -141,6 +141,9 @@ export function App() {
             </p>
             {shown && <Result analysis={shown} />}
           </section>
+          <button className="secondary" onClick={() => browser.runtime.openOptionsPage()}>
+            Edit profile
+          </button>
           <SavedJobs refreshKey={analysis?.at ?? 0} />
           <Debug tabId={tabId} />
           <button className="secondary" onClick={unpair}>

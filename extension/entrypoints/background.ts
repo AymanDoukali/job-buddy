@@ -1,7 +1,21 @@
-import type { JobOut, Request } from '../src/api/protocol';
+import type { JobOut, ProfileOut, ProfileResult, Request } from '../src/api/protocol';
 import { analysisItem, tokenItem } from '../src/api/storage';
 import { analyzeTab } from '../src/background/analyze';
 import { api, checkStatus } from '../src/background/server';
+
+async function profileCall(path: string, init?: RequestInit): Promise<ProfileResult> {
+  const res = await api<ProfileOut>(path, init);
+  if (res.ok) return { ok: true, data: res.data };
+  const message =
+    res.error === 'not-paired' || res.error === 'unauthorized'
+      ? 'Pair the extension with the server first (toolbar icon).'
+      : res.error === 'down'
+        ? 'The local server is not running.'
+        : res.status === 422
+          ? 'The server rejected the profile: check dates (YYYY-MM) and field lengths.'
+          : `Server error (HTTP ${res.status}).`;
+  return { ok: false, message };
+}
 
 async function handle(req: Request) {
   switch (req.type) {
@@ -25,6 +39,10 @@ async function handle(req: Request) {
       } catch {
         return { ok: false, message: 'Cannot read this page. Click the Job Buddy toolbar icon on it first.' };
       }
+    case 'profile:get':
+      return profileCall('/profile');
+    case 'profile:save':
+      return profileCall('/profile', { method: 'PUT', body: JSON.stringify(req.profile) });
     case 'jobs:list': {
       const res = await api<JobOut[]>('/jobs?limit=20');
       return res.ok ? { ok: true, jobs: res.data } : { ok: false };

@@ -34,5 +34,7 @@ Click the toolbar icon to open the side panel, paste the pairing token once, and
 
 On a job page, click the toolbar icon (or **Analyze this page** in the panel): the job is read from the page in front of you and saved to the local database.
 
+Fill in your profile (the panel's **Edit profile** button opens a full-page editor): experience, projects, skills and job preferences. Matching and CV tailoring only ever use what is there. JSON import/export is built in.
+
 Tests: `cd extension && npm test` (extractors, run against HTML fixtures in `extension/test/fixtures`).
 After changing the server API: `cd extension && npm run gen:api` regenerates the TypeScript types.
