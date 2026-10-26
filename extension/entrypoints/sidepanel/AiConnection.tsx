@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { send, type AIStatus, type PingOut } from '../../src/api/protocol';
+import { Icon } from '../../src/ui/Icon';
+import { Alert, Button } from '../../src/ui/kit';
 
 /** Shows which AI models are configured and lets the user test them with one tiny real call. */
 export function AiConnection() {
@@ -22,50 +24,49 @@ export function AiConnection() {
     setBusy(false);
   };
 
-  if (!status) return error ? <p className="warn-box">{error}</p> : null;
+  if (!status) return error ? <Alert tone="error">{error}</Alert> : null;
   const rows: [string, string | null | undefined, PingOut['chat'] | undefined][] = [
     ['Chat', status.chat_model, ping?.chat],
     ['Embeddings', status.embedding_model, ping?.embedding],
   ];
 
   return (
-    <section>
-      <h2>AI connection</h2>
-      {!status.configured && <p className="warn-box">{status.reason ?? 'AI is not configured.'}</p>}
-      <dl>
+    <section className="card stack-sm">
+      <h3 className="card-title">
+        <Icon name="sparkles" size={15} /> AI connection
+      </h3>
+      {!status.configured && <Alert tone="warn">{status.reason ?? 'AI is not configured.'}</Alert>}
+      <ul className="models">
         {rows.map(([label, model, result]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>
-              {model ?? '-'}
-              {result && (
-                <span className={result.ok ? 'ok-text' : 'bad-text'}>
-                  {' '}
-                  {result.ok ? `✓ ${result.latency_ms} ms · ${result.detail}` : `✗ ${result.detail}`}
-                </span>
-              )}
-            </dd>
-          </div>
+          <li key={label}>
+            <span className="hint">{label}</span>
+            <code className="truncate">{model ?? '-'}</code>
+            {result && (
+              <span className={result.ok ? 'ok-text' : 'bad-text'}>
+                {result.ok ? `✓ ${result.latency_ms} ms · ${result.detail}` : `✗ ${result.detail}`}
+              </span>
+            )}
+          </li>
         ))}
-      </dl>
-      <button className="secondary" onClick={test} disabled={busy || !status.configured}>
+      </ul>
+      <Button size="sm" busy={busy} disabled={!status.configured} onClick={test} className="self-start">
         {busy ? 'Testing…' : 'Test AI connection'}
-      </button>
+      </Button>
       <p className="hint">Sends one word to each model; no personal data.</p>
       {rows.map(
         ([label, , result]) =>
           result &&
           !result.ok &&
           result.hint && (
-            <p className="warn-box" key={label}>
+            <Alert tone="warn" key={label}>
               <strong>
                 {label} ({result.source === 'server' ? 'our setup' : 'AI provider'}):
               </strong>{' '}
               {result.detail} {result.hint}
-            </p>
+            </Alert>
           ),
       )}
-      {error && <p className="warn-box">{error}</p>}
+      {error && <Alert tone="error">{error}</Alert>}
     </section>
   );
 }

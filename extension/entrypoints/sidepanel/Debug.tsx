@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { send } from '../../src/api/protocol';
+import { Button } from '../../src/ui/kit';
 
 /** Copies the page text the extractors see, for bug reports. Only on click, only to the clipboard. */
 export function Debug({ tabId }: { tabId: number | null }) {
@@ -21,19 +22,21 @@ export function Debug({ tabId }: { tabId: number | null }) {
   };
 
   return (
-    <details>
-      <summary>Debug</summary>
-      <section>
-        <button className="secondary" onClick={copy} disabled={tabId == null}>
-          Copy page text
-        </button>
-        <p className="hint">
-          Copies the text Job Buddy reads on this tab, to share when extraction is wrong. It can contain
-          personal details (your name, connections): check it before sharing.
+    <div className="stack-sm">
+      <h3>Page text for bug reports</h3>
+      <Button size="sm" icon="copy" onClick={copy} disabled={tabId == null} className="self-start">
+        Copy page text
+      </Button>
+      <p className="hint">
+        Copies the text Job Buddy reads on this tab, to share when extraction is wrong. It can contain personal details
+        (your name, connections): check it before sharing.
+      </p>
+      {msg && (
+        <p className="hint" role="status">
+          {msg}
         </p>
-        {msg && <p className="hint" role="status">{msg}</p>}
-        {text && <textarea readOnly value={text} rows={6} onFocus={(e) => e.currentTarget.select()} />}
-      </section>
-    </details>
+      )}
+      {text && <textarea readOnly value={text} rows={6} onFocus={(e) => e.currentTarget.select()} />}
+    </div>
   );
 }

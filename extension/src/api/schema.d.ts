@@ -74,7 +74,11 @@ export interface paths {
         };
         /** Get Job */
         get: operations["get_job_jobs__job_id__get"];
-        put?: never;
+        /**
+         * Edit Job
+         * @description Let the user correct a wrong extraction (any field except where it came from).
+         */
+        put: operations["edit_job_jobs__job_id__put"];
         post?: never;
         /** Delete Job */
         delete: operations["delete_job_jobs__job_id__delete"];
@@ -796,6 +800,11 @@ export interface components {
             /** Id */
             id: number;
             /**
+             * User Edited
+             * @default false
+             */
+            user_edited: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -811,6 +820,40 @@ export interface components {
             job: components["schemas"]["JobOut"];
             /** Created */
             created: boolean;
+        };
+        /**
+         * JobUpdate
+         * @description What the user may correct by hand after an extraction (not the source, site or extractor).
+         */
+        JobUpdate: {
+            /** Title */
+            title: string;
+            /** Company */
+            company?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Remote Mode */
+            remote_mode?: ("onsite" | "hybrid" | "remote") | null;
+            /** Employment Type */
+            employment_type?: string | null;
+            /** Salary Min */
+            salary_min?: number | null;
+            /** Salary Max */
+            salary_max?: number | null;
+            /** Salary Currency */
+            salary_currency?: string | null;
+            /** Salary Period */
+            salary_period?: ("hour" | "day" | "week" | "month" | "year") | null;
+            /** Description Text */
+            description_text: string;
+            /** Posted At */
+            posted_at?: string | null;
+            /** Valid Through */
+            valid_through?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Apply Url */
+            apply_url?: string | null;
         };
         /** Language */
         Language: {
@@ -1324,6 +1367,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_job_jobs__job_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

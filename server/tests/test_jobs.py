@@ -78,6 +78,76 @@ def test_delete(client):
     assert client.delete(f"/jobs/{job_id}", headers=client.bearer).status_code == 404
 
 
+EDIT = {
+    "title": "Senior Backend Engineer",
+    "company": " Acme Corp ",
+    "location": "",
+    "remote_mode": "hybrid",
+    "salary_min": 60000,
+    "salary_max": 70000,
+    "salary_currency": "EUR",
+    "salary_period": "year",
+    "description_text": "Build APIs with Python, PostgreSQL and Kafka.",
+}
+
+
+def test_edit_corrects_fields_and_marks_job_edited(client):
+    saved = client.post("/jobs", json={**JOB, "confidence": "low"}, headers=client.bearer).json()[
+        "job"
+    ]
+    assert saved["user_edited"] is False
+    r = client.put(f"/jobs/{saved['id']}", json=EDIT, headers=client.bearer)
+    assert r.status_code == 200
+    job = r.json()
+    assert job["title"] == "Senior Backend Engineer"
+    assert job["company"] == "Acme Corp"  # trimmed
+    assert job["location"] is None  # blank means unknown
+    assert job["remote_mode"] == "hybrid"
+    assert job["user_edited"] is True
+    assert job["confidence"] == "high"  # the user reviewed it
+    # what the extractor found about the source stays
+    assert job["source_url"] == JOB["source_url"]
+    assert job["extractor"] == "json-ld"
+    assert client.get(f"/jobs/{saved['id']}", headers=client.bearer).json()["title"] == job["title"]
+
+
+def test_reanalysing_an_edited_job_keeps_the_users_text(client):
+    job_id = client.post("/jobs", json=JOB, headers=client.bearer).json()["job"]["id"]
+    client.put(f"/jobs/{job_id}", json=EDIT, headers=client.bearer)
+    again = client.post("/jobs", json=JOB, headers=client.bearer).json()
+    assert again["created"] is False
+    assert again["job"]["id"] == job_id
+    assert again["job"]["title"] == "Senior Backend Engineer"
+    assert "Kafka" in again["job"]["description_text"]
+
+
+def test_edit_changes_the_content_hash_so_old_scores_go_stale():
+    from app.schemas import JobIn, JobUpdate
+    from app.services.jobs import content_hash
+
+    assert content_hash(JobIn(**JOB)) != content_hash(JobUpdate(**EDIT))
+    # the same text hashes the same whichever model carries it
+    same = {k: JOB[k] for k in ("title", "company", "description_text")}
+    assert content_hash(JobIn(**JOB)) == content_hash(JobUpdate(**same))
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [{"title": ""}, {"description_text": ""}, {"salary_min": 90000}, {"remote_mode": "moon"}],
+)
+def test_edit_validation(client, patch):
+    job_id = client.post("/jobs", json=JOB, headers=client.bearer).json()["job"]["id"]
+    assert (
+        client.put(f"/jobs/{job_id}", json={**EDIT, **patch}, headers=client.bearer).status_code
+        == 422
+    )
+
+
+def test_edit_unknown_job_and_auth(client):
+    assert client.put("/jobs/999", json=EDIT, headers=client.bearer).status_code == 404
+    assert client.put("/jobs/1", json=EDIT).status_code == 401
+
+
 @pytest.mark.parametrize(
     "patch",
     [

@@ -88,6 +88,16 @@ async function handle(req: Request) {
       const res = await api<JobOut[]>('/jobs?limit=20');
       return res.ok ? { ok: true, jobs: res.data } : { ok: false, message: formatFailure(res) };
     }
+    case 'jobs:update': {
+      const res = await api<JobOut>(`/jobs/${req.id}`, { method: 'PUT', body: JSON.stringify(req.job) });
+      if (!res.ok) return { ok: false, message: formatFailure(res) };
+      // Keep the panel's stored analysis in step, so a reloaded panel shows the corrected job.
+      const current = await analysisItem.getValue();
+      if (current?.state === 'saved' && current.job.id === res.data.id) {
+        await analysisItem.setValue({ ...current, job: res.data });
+      }
+      return { ok: true, job: res.data };
+    }
     case 'jobs:delete': {
       const res = await api<void>(`/jobs/${req.id}`, { method: 'DELETE' });
       return res.ok ? { ok: true } : { ok: false, message: formatFailure(res) };

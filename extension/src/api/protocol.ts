@@ -1,6 +1,7 @@
 import type { components } from './schema';
 
 export type JobOut = components['schemas']['JobOut'];
+export type JobUpdate = components['schemas']['JobUpdate'];
 export type ProfileOut = components['schemas']['ProfileOut'];
 export type AIStatus = components['schemas']['AIStatus'];
 export type PingOut = components['schemas']['PingOut'];
@@ -42,6 +43,7 @@ export type Request =
   | { type: 'ai:status' }
   | { type: 'ai:ping' }
   | { type: 'jobs:list' }
+  | { type: 'jobs:update'; id: number; job: JobUpdate }
   | { type: 'jobs:delete'; id: number }
   | { type: 'match:get'; jobId: number }
   | { type: 'match:run'; jobId: number; force?: boolean }
@@ -66,6 +68,7 @@ export type ResponseMap = {
   'ai:status': { ok: true; data: AIStatus } | { ok: false; message: string };
   'ai:ping': { ok: true; data: PingOut } | { ok: false; message: string };
   'jobs:list': { ok: true; jobs: JobOut[] } | { ok: false; message: string };
+  'jobs:update': { ok: true; job: JobOut } | { ok: false; message: string };
   'jobs:delete': { ok: true } | { ok: false; message: string };
   /** match is null when the job has not been scored yet. */
   'match:get': { ok: true; match: MatchOut | null } | { ok: false; message: string };

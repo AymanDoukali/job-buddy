@@ -42,6 +42,9 @@ class Job(Base):
     extractor: Mapped[str]  # json-ld | heuristic
     confidence: Mapped[str]  # high | low
 
+    # Set when the user corrected the extraction by hand; re-analysing the page keeps their text.
+    user_edited: Mapped[bool] = mapped_column(default=False, server_default="0")
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, onupdate=_now

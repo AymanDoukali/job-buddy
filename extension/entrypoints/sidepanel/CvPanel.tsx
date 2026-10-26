@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { send, type CvDraft } from '../../src/api/protocol';
+import { Icon } from '../../src/ui/Icon';
+import { Alert, Badge, Button, Collapsible, Spinner, Switch } from '../../src/ui/kit';
 import {
   USE_LABEL,
   VERIFICATION_LABEL,
@@ -95,47 +97,62 @@ export function CvPanel({ jobId, fileName }: { jobId: number; fileName: string }
   const toggleEntry = (e: Entry, included: boolean) =>
     setPending((p) => ({ ...p, entries: { ...p.entries, [e.id]: included } }));
 
-  if (!loaded) return null;
+  if (!loaded) {
+    return (
+      <p className="row hint">
+        <Spinner /> Loading…
+      </p>
+    );
+  }
   const changes = pendingCount(pending);
   const fits = draft?.layout.fits ?? false;
 
   return (
-    <section className="cv">
-      <h3>Tailored CV</h3>
+    <section className="stack cv" aria-live="polite">
       {!draft && (
         <>
-          <button onClick={() => tailor(false)} disabled={!!busy}>
-            Tailor my CV for this job
-          </button>
-          <p className="hint">
-            Keeps your master CV&apos;s layout and page count. Only experiences and projects change: chosen, ordered, shortened
-            and reworded to fit the page from your profile, never invented. The job text and your profile (without name, email, phone) go
-            to Eden AI.
-          </p>
+          <div className="empty">
+            <span className="icon-wrap">
+              <Icon name="scissors" size={22} />
+            </span>
+            <strong>Tailor your CV to this job</strong>
+            <p className="hint">
+              Keeps your master CV&apos;s layout and page count. Only experiences and projects change: chosen, ordered,
+              shortened and reworded to fit the page from your profile, never invented. The job text and your profile
+              (without name, email, phone) go to Eden AI.
+            </p>
+          </div>
+          <Button variant="primary" block icon="sparkles" busy={!!busy} onClick={() => tailor(false)}>
+            {busy ? 'Tailoring…' : 'Tailor my CV for this job'}
+          </Button>
         </>
       )}
 
       {draft && (
         <>
           {draft.stale && (
-            <p className="warn-box">
+            <Alert tone="warn">
               The job, your profile or your master CV changed since this was made. Tailor again to refresh it.
-            </p>
+            </Alert>
           )}
-          <p className={fits ? 'ok-text' : 'bad-text'}>
-            <strong>{fits ? '✓' : '✗'}</strong> {layoutText(draft.layout)}
-          </p>
+          <Alert tone={fits ? 'success' : 'error'}>{layoutText(draft.layout)}</Alert>
           {draft.layout.warnings.map((w) => (
-            <p key={w} className="warn-box">
+            <Alert key={w} tone="warn">
               {w}
-            </p>
+            </Alert>
           ))}
-          {draft.notes.map((n) => (
-            <p key={n} className="hint">
-              {n}
-            </p>
-          ))}
-          <p className="hint">Language: {draft.language === 'fr' ? 'French' : 'English'} (the job&apos;s).</p>
+          <div className="row">
+            <Badge tone="accent">{draft.language === 'fr' ? 'French' : 'English'} · the job&apos;s language</Badge>
+          </div>
+          {draft.notes.length > 0 && (
+            <Collapsible title="Notes from the tailoring" plain>
+              {draft.notes.map((n) => (
+                <p key={n} className="hint">
+                  {n}
+                </p>
+              ))}
+            </Collapsible>
+          )}
 
           {draft.entries.map((e) => (
             <EntryView
@@ -150,31 +167,38 @@ export function CvPanel({ jobId, fileName }: { jobId: number; fileName: string }
             />
           ))}
 
-          <div className="row">
-            <button onClick={apply} disabled={!!busy || changes === 0}>
-              {changes ? `Apply ${changes} change${changes === 1 ? '' : 's'}` : 'No changes'}
-            </button>
-            <button className="secondary" onClick={() => setPending(emptyPending())} disabled={!!busy || changes === 0}>
-              Undo
-            </button>
-          </div>
-          <div className="row">
-            <button onClick={() => download('pdf')} disabled={!!busy || !fits || changes > 0}>
-              Open PDF
-            </button>
-            <button className="secondary" onClick={() => download('tex')} disabled={!!busy || changes > 0}>
-              Download .tex
-            </button>
-            <button className="secondary" onClick={() => tailor(true)} disabled={!!busy}>
-              Tailor again
-            </button>
+          <div className="action-bar">
+            {changes > 0 ? (
+              <>
+                <Button variant="primary" busy={!!busy} onClick={apply} className="grow">
+                  Apply {changes} change{changes === 1 ? '' : 's'}
+                </Button>
+                <Button disabled={!!busy} onClick={() => setPending(emptyPending())}>
+                  Undo
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="primary" icon="file" disabled={!!busy || !fits} onClick={() => download('pdf')} className="grow">
+                  Open PDF
+                </Button>
+                <Button icon="download" disabled={!!busy} onClick={() => download('tex')}>
+                  .tex
+                </Button>
+                <Button iconOnly icon="refresh" label="Tailor again" busy={!!busy} onClick={() => tailor(true)} />
+              </>
+            )}
           </div>
           {changes > 0 && <p className="hint">Apply your changes to rebuild the CV before opening it.</p>}
         </>
       )}
 
-      {busy && <p className="hint">{busy}</p>}
-      {error && <p className="warn-box">{error}</p>}
+      {busy && (
+        <p className="hint row">
+          <Spinner /> {busy}
+        </p>
+      )}
+      {error && <Alert tone="error">{error}</Alert>}
     </section>
   );
 }
@@ -190,20 +214,20 @@ type EntryProps = {
 };
 
 function EntryView({ entry, included, onToggleEntry, bulletIncluded, bulletUse, onToggleBullet, onUse }: EntryProps) {
+  const isProject = entry.kind === 'project';
   return (
     <div className={`cv-entry${included ? '' : ' off'}`}>
       <div className="cv-entry-head">
-        {entry.kind === 'project' ? (
-          <label>
-            <input type="checkbox" checked={included} onChange={(ev) => onToggleEntry(ev.target.checked)} />{' '}
-            <strong>{entry.title}</strong>
-          </label>
-        ) : (
+        <span className="entry-icon" aria-hidden="true">
+          <Icon name={isProject ? 'target' : 'briefcase'} size={14} />
+        </span>
+        <div className="grow">
           <strong>{entry.title}</strong>
-        )}
-        {entry.subtitle && <span className="hint"> · {entry.subtitle}</span>}
+          {entry.subtitle && <div className="hint">{entry.subtitle}</div>}
+          {isProject && entry.stack.length > 0 && <div className="hint">{entry.stack.join(' · ')}</div>}
+        </div>
+        {isProject && <Switch checked={included} onChange={onToggleEntry} label={`Include project ${entry.title}`} />}
       </div>
-      {entry.kind === 'project' && entry.stack.length > 0 && <div className="hint">{entry.stack.join(' · ')}</div>}
       <ul className="cv-bullets">
         {entry.bullets.map((b) => (
           <BulletView
@@ -232,24 +256,26 @@ function BulletView(props: {
   const reworded = b.verification !== 'unchanged' && !refused;
   const uses = availableUses(b);
   return (
-    <li className={included ? '' : 'off'}>
-      <label className="cv-bullet">
-        <input type="checkbox" checked={included} onChange={(ev) => props.onToggle(ev.target.checked)} />
-        <span>{shownText(b, use)}</span>
-      </label>
+    <li className={`cv-bullet-item${included ? '' : ' off'}`}>
+      <div className="cv-bullet">
+        <Switch checked={included} onChange={props.onToggle} label="Keep this bullet" />
+        <span className="grow">{shownText(b, use)}</span>
+      </div>
       <div className="cv-meta">
-        <span className={`tag ${b.verification}`}>{VERIFICATION_LABEL[b.verification]}</span>
-        {uses.length > 1 &&
-          uses.map((u) => (
-            <button key={u} className="link-small" disabled={u === use} onClick={() => props.onUse(u)}>
-              {USE_LABEL[u]}
-            </button>
-          ))}
+        <Badge tone={refused ? 'bad' : b.verification === 'verified' ? 'ok' : 'neutral'}>{VERIFICATION_LABEL[b.verification]}</Badge>
+        {uses.length > 1 && (
+          <span className="mini-seg" role="group" aria-label="Wording">
+            {uses.map((u) => (
+              <button key={u} type="button" aria-pressed={u === use} onClick={() => props.onUse(u)}>
+                {USE_LABEL[u]}
+              </button>
+            ))}
+          </span>
+        )}
         <span className="hint">priority {b.priority}</span>
       </div>
       {refused && (
-        <details open>
-          <summary className="bad-text">Why the rewrite was refused</summary>
+        <Collapsible title={<span className="bad-text">Why the rewrite was refused</span>} defaultOpen plain>
           <ul className="points">
             {b.problems.map((p) => (
               <li key={p}>{p}</li>
@@ -257,22 +283,20 @@ function BulletView(props: {
           </ul>
           {b.judge && <div className="hint">AI judge: {b.judge}</div>}
           <div className="quote">Refused: “{b.tailored}”</div>
-        </details>
+        </Collapsible>
       )}
       {b.short_verification === 'rejected' && (
-        <details>
-          <summary className="bad-text">Why the one-line version was refused</summary>
+        <Collapsible title={<span className="bad-text">Why the one-line version was refused</span>} plain>
           <ul className="points">
             {b.short_problems.map((p) => (
               <li key={p}>{p}</li>
             ))}
           </ul>
           <div className="quote">Refused: “{b.short}”</div>
-        </details>
+        </Collapsible>
       )}
       {(reworded || use === 'short') && (
-        <details>
-          <summary>What changed</summary>
+        <Collapsible title="What changed" plain>
           <p className="diff">
             {wordDiff(b.original, use === 'short' ? shownText(b, use) : b.tailored).map((part, i) => (
               <span key={i} className={`diff-${part.kind}`}>
@@ -281,7 +305,7 @@ function BulletView(props: {
             ))}
           </p>
           <div className="hint">Made from: {b.source_texts.join(' / ')}</div>
-        </details>
+        </Collapsible>
       )}
     </li>
   );

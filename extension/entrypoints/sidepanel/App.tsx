@@ -1,20 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
 import { send, type Analysis, type ServerStatus } from '../../src/api/protocol';
 import { analysisItem } from '../../src/api/storage';
-import { JobCard } from './JobCard';
-import { AiConnection } from './AiConnection';
-import { Debug } from './Debug';
+import { Icon } from '../../src/ui/Icon';
+import { TabPanel, Tabs, type TabItem } from '../../src/ui/Tabs';
+import { PairingGate } from './PairingGate';
+import { JobTab } from './JobTab';
 import { SavedJobs } from './SavedJobs';
+import { SettingsTab } from './SettingsTab';
 
 const POLL_MS = 5000;
+const TAB_KEY = 'job-buddy:tab';
 
-function describe(s: ServerStatus | null): { tone: 'ok' | 'warn' | 'bad' | 'idle'; text: string } {
-  if (!s) return { tone: 'idle', text: 'Checking…' };
-  if (s.server === 'down') return { tone: 'bad', text: 'Server not reachable' };
-  if (s.auth === 'ok') return { tone: 'ok', text: `Server connected (v${s.version})` };
-  if (s.auth === 'invalid') return { tone: 'warn', text: 'Server is up, but the token was rejected' };
-  if (s.auth === 'error') return { tone: 'bad', text: 'Server is up but returned an error' };
-  return { tone: 'warn', text: 'Server is up, not paired yet' };
+type TabId = 'job' | 'saved' | 'settings';
+
+export type Tone = 'ok' | 'warn' | 'bad' | 'idle';
+
+export function describe(s: ServerStatus | null): { tone: Tone; text: string; short: string } {
+  if (!s) return { tone: 'idle', text: 'Checking…', short: 'Checking' };
+  if (s.server === 'down') return { tone: 'bad', text: 'Server not reachable', short: 'Offline' };
+  if (s.auth === 'ok') return { tone: 'ok', text: `Server connected (v${s.version})`, short: 'Connected' };
+  if (s.auth === 'invalid') return { tone: 'warn', text: 'Server is up, but the token was rejected', short: 'Token rejected' };
+  if (s.auth === 'error') return { tone: 'bad', text: 'Server is up but returned an error', short: 'Server error' };
+  return { tone: 'warn', text: 'Server is up, not paired yet', short: 'Not paired' };
 }
 
 async function activeTabId(): Promise<number | null> {
@@ -42,23 +49,25 @@ function useAnalysis(): Analysis | null {
   return analysis;
 }
 
-function Result({ analysis, onScored }: { analysis: Analysis; onScored: () => void }) {
-  switch (analysis.state) {
-    case 'saved':
-      return <JobCard job={analysis.job} created={analysis.created} onScored={onScored} />;
-    case 'no-job':
-      return (
-        <p className="warn-box">
-          {analysis.reason === 'multiple'
-            ? 'This page lists several jobs. Open one job posting on its own page, then analyze again.'
-            : analysis.reason === 'select-job'
-              ? 'No job is open. Click a job in the list so its details show on the right, then analyze again.'
-              : 'No job posting found on this page.'}
-        </p>
-      );
-    case 'error':
-      return <p className="warn-box">{analysis.message}</p>;
-  }
+/** The selected tab survives a panel reload within the session; storage can be blocked, so never rely on it. */
+function useStoredTab(): [TabId, (t: TabId) => void] {
+  const [tab, setTab] = useState<TabId>(() => {
+    try {
+      const v = sessionStorage.getItem(TAB_KEY);
+      return v === 'saved' || v === 'settings' ? v : 'job';
+    } catch {
+      return 'job';
+    }
+  });
+  const choose = (t: TabId) => {
+    setTab(t);
+    try {
+      sessionStorage.setItem(TAB_KEY, t);
+    } catch {
+      /* private window or blocked storage: the tab just is not remembered */
+    }
+  };
+  return [tab, choose];
 }
 
 export function App() {
@@ -66,6 +75,8 @@ export function App() {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [scoredAt, setScoredAt] = useState(0); // bumps when a job is scored, to refresh the list
+  const [savedCount, setSavedCount] = useState(0);
+  const [tab, setTab] = useStoredTab();
   const tabId = useActiveTab();
   const analysis = useAnalysis();
 
@@ -96,67 +107,58 @@ export function App() {
     setBusy(false);
   };
 
-  const { tone, text } = describe(status);
-  const showPairing = status?.server === 'up' && (status.auth === 'none' || status.auth === 'invalid');
+  const { tone, text, short } = describe(status);
   const paired = status?.auth === 'ok';
   const shown = analysis && analysis.tabId === tabId ? analysis : null;
+  const onScored = () => setScoredAt(Date.now());
+
+  const tabs: TabItem<TabId>[] = [
+    { id: 'job', label: 'Job', icon: 'briefcase' },
+    { id: 'saved', label: 'Saved', icon: 'bookmark', count: savedCount },
+    { id: 'settings', label: 'Settings', icon: 'sliders' },
+  ];
 
   return (
-    <main>
-      <h1>Job Buddy</h1>
-      <p className={`status ${tone}`} role="status">
-        <span className="dot" /> {text}
-      </p>
+    <div className="app">
+      <div className="app-top">
+        <header className="app-header">
+          <img className="logo" src="/icon/48.png" alt="" width={28} height={28} />
+          <h1>Job Buddy</h1>
+          <span className={`pill ${tone}`} role="status" title={text}>
+            <span className="dot" />
+            {short}
+          </span>
+        </header>
+        {paired && <Tabs items={tabs} value={tab} onChange={setTab} label="Job Buddy sections" idPrefix="main" />}
+      </div>
 
-      {status?.auth === 'error' && status.problem && <p className="warn-box">{status.problem}</p>}
-
-      {status?.server === 'down' && (
-        <p className="hint">
-          Start the server: <code>cd server &amp;&amp; uv run python -m app</code>
-        </p>
-      )}
-
-      {showPairing && (
-        <section>
-          <label htmlFor="token">Pairing token</label>
-          <p className="hint">
-            Printed by the server at startup, also in <code>data/token.txt</code>.
-          </p>
-          <input
-            id="token"
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-          />
-          <button onClick={pair} disabled={busy || !token.trim()}>
-            Pair
-          </button>
-        </section>
-      )}
-
-      {paired && (
+      {!paired ? (
+        <main className="app-body">
+          <PairingGate status={status} text={text} token={token} setToken={setToken} busy={busy} onPair={pair} />
+        </main>
+      ) : (
         <>
-          <section>
-            <button onClick={analyze} disabled={busy || tabId == null}>
-              {busy ? 'Analyzing…' : 'Analyze this page'}
-            </button>
-            <p className="hint">
-              Reads only the page in front of you, on your click, and saves it to your local server.
-            </p>
-            {shown && <Result analysis={shown} onScored={() => setScoredAt(Date.now())} />}
-          </section>
-          <button className="secondary" onClick={() => browser.runtime.openOptionsPage()}>
-            Edit profile
-          </button>
-          <SavedJobs refreshKey={`${analysis?.at ?? 0}-${scoredAt}`} onScored={() => setScoredAt(Date.now())} />
-          <AiConnection />
-          <Debug tabId={tabId} />
-          <button className="secondary" onClick={unpair}>
-            Unpair
-          </button>
+          <main className="app-body">
+            <TabPanel idPrefix="main" active={tab}>
+              {/* All three stay mounted (hidden) so a search, an open job or unsaved CV choices survive a tab switch. */}
+              <div hidden={tab !== 'job'}>
+                <JobTab tabId={tabId} analysis={shown} busy={busy} onAnalyze={analyze} onScored={onScored} />
+              </div>
+              <div hidden={tab !== 'saved'}>
+                <SavedJobs
+                  refreshKey={`${analysis?.at ?? 0}-${scoredAt}`}
+                  onScored={onScored}
+                  onCount={setSavedCount}
+                  goToJob={() => setTab('job')}
+                />
+              </div>
+              <div hidden={tab !== 'settings'}>
+                <SettingsTab status={status} tone={tone} text={text} tabId={tabId} onUnpair={unpair} />
+              </div>
+            </TabPanel>
+          </main>
         </>
       )}
-    </main>
+    </div>
   );
 }

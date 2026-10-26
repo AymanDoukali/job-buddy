@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { send, type MatchOut } from '../../src/api/protocol';
+import { Icon } from '../../src/ui/Icon';
+import { Alert, Badge, Button, Collapsible, Progress, Spinner } from '../../src/ui/kit';
+import { ScoreRing } from '../../src/ui/ScoreRing';
 import {
   BASIS_LABEL,
   GAP_STATUS_LABEL,
@@ -63,14 +66,35 @@ export function MatchPanel({ jobId, onScored }: Props) {
     onScored?.(); // the profile changed: saved-job scores are now out of date
   };
 
+  if (!loaded) {
+    return (
+      <p className="row hint">
+        <Spinner /> Loading…
+      </p>
+    );
+  }
+
   const needsScoring = !match || match.stale;
   return (
-    <section className="match">
-      {match && <MatchResult m={match} added={added} onAdd={addSkill} />}
-      {loaded && (
-        <button onClick={() => score(!needsScoring)} disabled={busy} className={needsScoring ? '' : 'secondary'}>
-          {busy ? 'Scoring…' : needsScoring ? 'Score this job' : 'Score again'}
-        </button>
+    <section className="stack" aria-live="polite">
+      {match ? (
+        <MatchResult m={match} added={added} onAdd={addSkill} onRescore={() => score(true)} busy={busy} />
+      ) : (
+        <div className="empty">
+          <span className="icon-wrap">
+            <Icon name="target" size={22} />
+          </span>
+          <strong>Not scored yet</strong>
+          <p className="hint">
+            Compares this posting with your profile: skills, experience, relevance and your preferences, with the
+            reasons.
+          </p>
+        </div>
+      )}
+      {needsScoring && (
+        <Button variant="primary" block icon="sparkles" busy={busy} onClick={() => score(!needsScoring)}>
+          {busy ? 'Scoring…' : match ? 'Score again' : 'Score this job'}
+        </Button>
       )}
       {busy && (
         <p className="hint">
@@ -78,43 +102,64 @@ export function MatchPanel({ jobId, onScored }: Props) {
           name, email or phone) are sent to Eden AI.
         </p>
       )}
-      {error && <p className="warn-box">{error}</p>}
+      {error && <Alert tone="error">{error}</Alert>}
     </section>
   );
 }
 
 type SkillProps = { added: string[]; onAdd: (skill: string) => void };
 
-function MatchResult({ m, added, onAdd }: { m: MatchOut } & SkillProps) {
+function Block({ title, tone, icon, children }: { title: ReactNode; tone?: 'ok' | 'bad' | 'warn'; icon?: 'check' | 'alert' | 'x'; children: ReactNode }) {
+  return (
+    <section className={`block${tone ? ` block-${tone}` : ''}`}>
+      <h3 className="block-title">
+        {icon && <Icon name={icon} size={14} />}
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function MatchResult({
+  m,
+  added,
+  onAdd,
+  onRescore,
+  busy,
+}: { m: MatchOut; onRescore: () => void; busy: boolean } & SkillProps) {
   const stale = staleReason(m);
   return (
-    <div className="match-result">
-      {stale && <p className="warn-box">{stale}</p>}
-      <div className="score-head">
-        <span className={`score-badge ${m.verdict}`}>{m.score}</span>
-        <div>
-          <strong>{VERDICT_LABEL[m.verdict]}</strong>
+    <div className="stack">
+      {stale && <Alert tone="warn">{stale}</Alert>}
+
+      <div className="match-hero">
+        <ScoreRing score={m.score} verdict={m.verdict} label={`${VERDICT_LABEL[m.verdict]}, ${m.score} out of 100`} />
+        <div className="grow">
+          <strong className={`verdict ${m.verdict}`}>{VERDICT_LABEL[m.verdict]}</strong>
           <div className="hint">
             Base {m.base_score}
             {m.penalty > 0 && ` − ${m.penalty} for confirmed mismatches`}
             {m.capped && ` · capped at ${m.cap} by a confirmed deal-breaker (would be ${m.score_before_cap})`}
           </div>
         </div>
+        {!m.stale && (
+          <Button variant="ghost" size="sm" iconOnly icon="refresh" label="Score again" busy={busy} onClick={onRescore} />
+        )}
       </div>
+
       {m.notes.map((n) => (
-        <p key={n} className="warn-box">
+        <Alert key={n} tone="warn">
           {n}
-        </p>
+        </Alert>
       ))}
       {m.rubric.summary && <p className="summary">{m.rubric.summary}</p>}
 
       <Components m={m} />
-      <Dimensions m={m} />
       <p className="hint">{experienceText(m.experience)} · internships and work-study included.</p>
 
       {m.rubric.strengths.length > 0 && (
-        <div>
-          <h3 className="ok-text">Strengths</h3>
+        <Block title="Strengths" tone="ok" icon="check">
           <ul className="points">
             {m.rubric.strengths.map((s) => (
               <li key={s.text}>
@@ -124,21 +169,20 @@ function MatchResult({ m, added, onAdd }: { m: MatchOut } & SkillProps) {
               </li>
             ))}
           </ul>
-        </div>
+        </Block>
       )}
       {m.rubric.dropped_ungrounded > 0 && (
         <p className="hint">
-          {m.rubric.dropped_ungrounded} claimed strength(s) hidden: they cited nothing real in your profile, or a
-          quote that is not in it.
+          {m.rubric.dropped_ungrounded} claimed strength(s) hidden: they cited nothing real in your profile, or a quote
+          that is not in it.
         </p>
       )}
       {m.rubric.gaps.length > 0 && (
-        <div>
-          <h3>Gaps</h3>
+        <Block title="Gaps" tone="warn" icon="alert">
           <ul className="points">
             {m.rubric.gaps.map((g) => (
               <li key={g.requirement + g.text}>
-                <strong>{g.requirement}</strong> · {g.severity}
+                <strong>{g.requirement}</strong> <Badge tone={g.status === 'confirmed' ? 'bad' : 'neutral'}>{g.severity}</Badge>
                 <div>{g.text}</div>
                 <div className={g.status === 'confirmed' ? 'bad-text hint' : 'hint'}>
                   {GAP_STATUS_LABEL[g.status]}
@@ -147,26 +191,24 @@ function MatchResult({ m, added, onAdd }: { m: MatchOut } & SkillProps) {
               </li>
             ))}
           </ul>
-        </div>
+        </Block>
       )}
       {m.rubric.red_flags.length > 0 && (
-        <div>
-          <h3>Red flags</h3>
+        <Block title="Red flags" tone="bad" icon="x">
           <ul className="points">
             {m.rubric.red_flags.map((f) => (
-              <li key={f} className="bad-text">
-                {f}
-              </li>
+              <li key={f}>{f}</li>
             ))}
           </ul>
-        </div>
+        </Block>
       )}
 
       <Skills m={m} added={added} onAdd={onAdd} />
       <Preferences m={m} />
 
-      <details>
-        <summary>Most similar parts of your profile</summary>
+      <Collapsible title="How this score was built">
+        <Dimensions m={m} />
+        <h3>Most similar parts of your profile</h3>
         <ul className="points">
           {m.similarity.top_items.map((t) => (
             <li key={t.id}>
@@ -175,27 +217,28 @@ function MatchResult({ m, added, onAdd }: { m: MatchOut } & SkillProps) {
           ))}
         </ul>
         <p className="hint">Your skills list is not compared here: skill coverage already counts it.</p>
-      </details>
-
-      <p className="hint">
-        Profile v{m.profile_version} · {m.models.chat} + {m.models.embedding} · {formatCost(m.cost_usd)}
-      </p>
+        <p className="hint">
+          Profile v{m.profile_version} · {m.models.chat} + {m.models.embedding} · {formatCost(m.cost_usd)}
+        </p>
+      </Collapsible>
     </div>
   );
 }
 
 function Components({ m }: { m: MatchOut }) {
   return (
-    <div>
+    <div className="stack-sm">
+      <h3>Score breakdown</h3>
       <ul className="parts">
         {m.components.map((c) => (
           <li key={c.key} title={c.description}>
-            <span>{c.label}</span>
-            <span className="bar" aria-hidden>
-              <span style={{ width: `${c.score ?? 0}%` }} />
-            </span>
-            <span className="hint">{c.score == null ? 'n/a' : `${c.score}`}</span>
-            <span className="hint weight">{weightText(c)}</span>
+            <div className="parts-head">
+              <span>{c.label}</span>
+              <span className="hint">
+                <strong className="num">{c.score == null ? 'n/a' : c.score}</strong> · {weightText(c)}
+              </span>
+            </div>
+            <Progress value={c.score ?? 0} tone={c.score == null ? undefined : c.score >= 70 ? 'ok' : c.score >= 40 ? 'warn' : 'bad'} />
           </li>
         ))}
       </ul>
@@ -209,8 +252,8 @@ function Components({ m }: { m: MatchOut }) {
 
 function Dimensions({ m }: { m: MatchOut }) {
   return (
-    <details>
-      <summary>How the AI assessment ({m.rubric.fit}) was scored</summary>
+    <>
+      <h3>AI assessment ({m.rubric.fit})</h3>
       <ul className="points">
         {m.rubric.dimensions.map((d) => (
           <li key={d.key}>
@@ -222,7 +265,7 @@ function Dimensions({ m }: { m: MatchOut }) {
           </li>
         ))}
       </ul>
-    </details>
+    </>
   );
 }
 
@@ -274,8 +317,7 @@ function Skills({ m, added, onAdd }: { m: MatchOut } & SkillProps) {
 
   const open = c.required_undocumented.length + c.nice_undocumented.length;
   return (
-    <div>
-      <h3>Skills the job asks for</h3>
+    <Block title="Skills the job asks for">
       <div className="chips">
         {c.required_matched.map(matched)}
         {c.required_undocumented.map((s) => undocumented(s, true))}
@@ -301,7 +343,7 @@ function Skills({ m, added, onAdd }: { m: MatchOut } & SkillProps) {
           Added to “Added from job matches” in your profile (move them in Edit profile). Score again to include them.
         </p>
       )}
-    </div>
+    </Block>
   );
 }
 
@@ -309,13 +351,12 @@ function Preferences({ m }: { m: MatchOut }) {
   const shown = m.preferences.filter((p) => p.status !== 'n/a');
   if (!shown.length) return null;
   return (
-    <div>
-      <h3>Your preferences</h3>
+    <Block title="Your preferences">
       <ul className="prefs">
         {shown.map((p) => (
           <li key={p.key} title={STATUS_HELP[p.status]}>
             <span className={`pref-icon ${p.status}`}>{STATUS_ICON[p.status]}</span>
-            <span>
+            <span className="grow">
               <strong>{PREF_LABEL[p.key]}</strong> {p.detail}
               {p.penalty > 0 && <span className="hint"> (−{p.penalty})</span>}
               {p.caps_score && p.status === 'mismatch' && <span className="hint"> (caps the score)</span>}
@@ -328,6 +369,6 @@ function Preferences({ m }: { m: MatchOut }) {
         ))}
       </ul>
       <p className="hint">✓ compatible · ✗ confirmed, counted · ≈ possible, not counted · ? job does not say</p>
-    </div>
+    </Block>
   );
 }

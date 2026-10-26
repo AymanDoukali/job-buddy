@@ -4,10 +4,10 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.models import CvDraftRecord, Job, JobMatch
-from app.schemas import JobIn, JobOut, JobSaved
+from app.schemas import JobIn, JobOut, JobSaved, JobUpdate
 from app.security import require_token
 from app.services.cv import remove_files
-from app.services.jobs import upsert_job
+from app.services.jobs import update_job, upsert_job
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(require_token)])
 
@@ -31,6 +31,15 @@ def get_job(job_id: int, db: Session = Depends(get_session)) -> Job:
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
     return job
+
+
+@router.put("/{job_id}", response_model=JobOut)
+def edit_job(job_id: int, data: JobUpdate, db: Session = Depends(get_session)) -> Job:
+    """Let the user correct a wrong extraction (any field except where it came from)."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    return update_job(db, job, data)
 
 
 @router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
