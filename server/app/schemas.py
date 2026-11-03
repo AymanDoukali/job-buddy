@@ -88,3 +88,71 @@ class JobOut(JobIn):
 class JobSaved(BaseModel):
     job: JobOut
     created: bool
+
+
+# ---------------------------------------------------------------- application tracking
+
+AppStatus = Literal["saved", "applied", "interview", "offer", "rejected", "withdrawn"]
+CvKind = Literal["tailored", "master"]
+EventKind = Literal["status_change", "note"]
+
+
+class ApplicationIn(BaseModel):
+    """What the user declares about a job. Only the fields sent are changed (a PATCH-like PUT):
+    an omitted field is kept, `applied_at: null` clears the date, `notes: ""` clears the notes."""
+
+    status: AppStatus = "saved"
+    notes: str = Field(default="", max_length=10_000)
+    applied_at: datetime | None = None
+    # When the status change happened, if not now (the user may record it afterwards).
+    at: datetime | None = None
+    # A line for the timeline entry of the status change, e.g. "Phone screen with HR".
+    note: str | None = Field(default=None, max_length=2000)
+    cv_kind: CvKind | None = None
+    cv_draft_id: int | None = Field(default=None, ge=1)
+
+
+class EventIn(BaseModel):
+    note: str = Field(min_length=1, max_length=2000)
+    at: datetime | None = None
+
+
+class EventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: EventKind
+    from_status: AppStatus | None
+    to_status: AppStatus | None
+    note: str | None
+    at: datetime
+
+
+class ApplicationOut(BaseModel):
+    job_id: int
+    status: AppStatus
+    applied_at: datetime | None
+    notes: str
+    cv_kind: CvKind | None
+    cv_draft_id: int | None
+    score_at_apply: int | None
+    profile_version: int | None
+    updated_at: datetime | None  # None while the job has no application row yet
+    events: list[EventOut]
+
+
+class ApplicationRow(BaseModel):
+    """One line of the tracking list: the job's headline facts plus where it stands."""
+
+    job_id: int
+    title: str
+    company: str | None
+    site: Site
+    location: str | None
+    source_url: str
+    status: AppStatus
+    applied_at: datetime | None
+    notes: str
+    score: int | None  # the newest stored match score, if the job was scored
+    cv_kind: CvKind | None
+    last_activity: datetime  # newest of: last event, last change to the application

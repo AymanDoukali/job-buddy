@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from alembic import command
 from app.ai import build_client
-from app.api import ai, apply, cv, health, jobs, master, matches, profile
+from app.api import ai, applications, apply, cv, health, jobs, master, matches, profile
 from app.config import (
     SERVER_DIR,
     load_apply_config,
@@ -53,6 +53,7 @@ def create_app() -> FastAPI:
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(jobs.router)
+    app.include_router(applications.router)
     app.include_router(matches.router)
     app.include_router(cv.router)
     app.include_router(master.router)

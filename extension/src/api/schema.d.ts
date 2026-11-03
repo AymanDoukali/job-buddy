@@ -87,6 +87,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Applications
+         * @description Every job the user has declared something about (a status, notes), newest activity first.
+         *     Jobs with no entry here are simply "saved".
+         */
+        get: operations["list_applications_applications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Application */
+        get: operations["get_application_jobs__job_id__application_get"];
+        /**
+         * Put Application
+         * @description Record the user's own declaration (status, notes, date). Only the fields sent change.
+         */
+        put: operations["put_application_jobs__job_id__application_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/application/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Event */
+        post: operations["add_event_jobs__job_id__application_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/application/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Event */
+        delete: operations["delete_event_jobs__job_id__application_events__event_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/matches": {
         parameters: {
             query?: never;
@@ -494,6 +570,99 @@ export interface components {
         AnswersIn: {
             /** Answers */
             answers: components["schemas"]["AnswerIn"][];
+        };
+        /**
+         * ApplicationIn
+         * @description What the user declares about a job. Only the fields sent are changed (a PATCH-like PUT):
+         *     an omitted field is kept, `applied_at: null` clears the date, `notes: ""` clears the notes.
+         */
+        ApplicationIn: {
+            /**
+             * Status
+             * @default saved
+             * @enum {string}
+             */
+            status: "saved" | "applied" | "interview" | "offer" | "rejected" | "withdrawn";
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Applied At */
+            applied_at?: string | null;
+            /** At */
+            at?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Cv Kind */
+            cv_kind?: ("tailored" | "master") | null;
+            /** Cv Draft Id */
+            cv_draft_id?: number | null;
+        };
+        /** ApplicationOut */
+        ApplicationOut: {
+            /** Job Id */
+            job_id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "saved" | "applied" | "interview" | "offer" | "rejected" | "withdrawn";
+            /** Applied At */
+            applied_at: string | null;
+            /** Notes */
+            notes: string;
+            /** Cv Kind */
+            cv_kind: ("tailored" | "master") | null;
+            /** Cv Draft Id */
+            cv_draft_id: number | null;
+            /** Score At Apply */
+            score_at_apply: number | null;
+            /** Profile Version */
+            profile_version: number | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Events */
+            events: components["schemas"]["EventOut"][];
+        };
+        /**
+         * ApplicationRow
+         * @description One line of the tracking list: the job's headline facts plus where it stands.
+         */
+        ApplicationRow: {
+            /** Job Id */
+            job_id: number;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string | null;
+            /**
+             * Site
+             * @enum {string}
+             */
+            site: "linkedin" | "indeed" | "wttj" | "greenhouse" | "lever" | "workday" | "apec" | "francetravail" | "hellowork" | "other";
+            /** Location */
+            location: string | null;
+            /** Source Url */
+            source_url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "saved" | "applied" | "interview" | "offer" | "rejected" | "withdrawn";
+            /** Applied At */
+            applied_at: string | null;
+            /** Notes */
+            notes: string;
+            /** Score */
+            score: number | null;
+            /** Cv Kind */
+            cv_kind: ("tailored" | "master") | null;
+            /**
+             * Last Activity
+             * Format: date-time
+             */
+            last_activity: string;
         };
         /** AtsItem */
         AtsItem: {
@@ -929,6 +1098,34 @@ export interface components {
              * @default []
              */
             bullets: components["schemas"]["BulletEdit"][];
+        };
+        /** EventIn */
+        EventIn: {
+            /** Note */
+            note: string;
+            /** At */
+            at?: string | null;
+        };
+        /** EventOut */
+        EventOut: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "status_change" | "note";
+            /** From Status */
+            from_status: ("saved" | "applied" | "interview" | "offer" | "rejected" | "withdrawn") | null;
+            /** To Status */
+            to_status: ("saved" | "applied" | "interview" | "offer" | "rejected" | "withdrawn") | null;
+            /** Note */
+            note: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /**
          * Experience
@@ -2051,6 +2248,168 @@ export interface operations {
             header?: never;
             path: {
                 job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_applications_applications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_application_jobs__job_id__application_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_application_jobs__job_id__application_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_event_jobs__job_id__application_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_event_jobs__job_id__application_events__event_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                event_id: number;
             };
             cookie?: never;
         };

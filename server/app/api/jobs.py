@@ -6,6 +6,7 @@ from app.db import get_session
 from app.models import CvDraftRecord, Job, JobMatch
 from app.schemas import JobIn, JobOut, JobSaved, JobUpdate
 from app.security import require_token
+from app.services.applications import remove_for_job as remove_applications
 from app.services.cv import remove_files
 from app.services.jobs import update_job, upsert_job
 
@@ -51,6 +52,7 @@ def delete_job(job_id: int, db: Session = Depends(get_session)) -> Response:
     for draft_id in db.scalars(select(CvDraftRecord.id).where(CvDraftRecord.job_id == job_id)):
         remove_files(draft_id)
     db.execute(delete(CvDraftRecord).where(CvDraftRecord.job_id == job_id))
+    remove_applications(db, job_id)
     db.delete(job)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
