@@ -7,6 +7,7 @@ import { PairingGate } from './PairingGate';
 import { JobTab } from './JobTab';
 import { SavedJobs } from './SavedJobs';
 import { SettingsTab } from './SettingsTab';
+import { useActiveTab } from './useActiveTab';
 
 const POLL_MS = 5000;
 const TAB_KEY = 'job-buddy:tab';
@@ -22,22 +23,6 @@ export function describe(s: ServerStatus | null): { tone: Tone; text: string; sh
   if (s.auth === 'invalid') return { tone: 'warn', text: 'Server is up, but the token was rejected', short: 'Token rejected' };
   if (s.auth === 'error') return { tone: 'bad', text: 'Server is up but returned an error', short: 'Server error' };
   return { tone: 'warn', text: 'Server is up, not paired yet', short: 'Not paired' };
-}
-
-async function activeTabId(): Promise<number | null> {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  return tab?.id ?? null;
-}
-
-function useActiveTab() {
-  const [tabId, setTabId] = useState<number | null>(null);
-  useEffect(() => {
-    const update = () => activeTabId().then(setTabId);
-    update();
-    browser.tabs.onActivated.addListener(update);
-    return () => browser.tabs.onActivated.removeListener(update);
-  }, []);
-  return tabId;
 }
 
 function useAnalysis(): Analysis | null {

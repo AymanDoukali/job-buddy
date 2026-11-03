@@ -1,0 +1,92 @@
+<!-- Synthetic: modelled on a public jobs.lever.co application form (one full-name field, urls[...] links,
+     custom questions named cards[uuid][fieldN] with the question text only in a sibling div, a captcha). -->
+<!doctype html>
+<html lang="en">
+<head><title>Example - Backend Engineer</title></head>
+<body>
+<div class="page">
+  <form id="application-form" method="POST">
+    <h4>Submit your application</h4>
+    <ul>
+      <li class="application-question resume">
+        <label><div class="application-label">Resume/CV <span class="required">*</span></div>
+          <div class="application-field">
+            <input class="application-file-input invisible-resume-upload" data-qa="input-resume" name="resume" type="file" style="visibility:hidden">
+          </div>
+        </label>
+      </li>
+      <li class="application-question">
+        <label><div class="application-label">Full name <span class="required">✱</span></div>
+          <div class="application-field"><input type="text" data-qa="name-input" name="name" required></div>
+        </label>
+      </li>
+      <li class="application-question">
+        <label><div class="application-label">Email <span class="required">✱</span></div>
+          <div class="application-field"><input type="email" data-qa="email-input" name="email" required></div>
+        </label>
+      </li>
+      <li class="application-question">
+        <label><div class="application-label">Phone</div>
+          <div class="application-field"><input type="text" data-qa="phone-input" name="phone"></div>
+        </label>
+      </li>
+      <li class="application-question">
+        <label><div class="application-label">Current location <span class="required">✱</span></div>
+          <div class="application-field"><input class="location-input" type="text" maxlength="100" name="location" required></div>
+        </label>
+        <input id="selected-location" type="hidden" name="selectedLocation">
+      </li>
+      <li class="application-question">
+        <label><div class="application-label">Current company</div>
+          <div class="application-field"><input type="text" data-qa="org-input" name="org"></div>
+        </label>
+      </li>
+    </ul>
+    <h4>Links</h4>
+    <ul>
+      <li class="application-question"><label><div class="application-label">LinkedIn URL</div><div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+      <li class="application-question"><label><div class="application-label">GitHub URL</div><div class="application-field"><input type="text" name="urls[GitHub]"></div></label></li>
+      <li class="application-question"><label><div class="application-label">Portfolio URL</div><div class="application-field"><input type="text" name="urls[Portfolio]"></div></label></li>
+    </ul>
+    <h4>Languages</h4>
+    <ul>
+      <li class="application-question custom-question">
+        <div class="application-label">Which languages do you speak fluently? <span class="required">✱</span></div>
+        <div class="application-field">
+          <ul data-qa="multiple-choice">
+            <li><label><input type="checkbox" name="cards[a69a][field0]" value="English (ENG)"><span class="application-answer-alternative">English (ENG)</span></label></li>
+            <li><label><input type="checkbox" name="cards[a69a][field0]" value="French (FRA)"><span class="application-answer-alternative">French (FRA)</span></label></li>
+            <li><label><input type="checkbox" name="cards[a69a][field0]" value="Other"><span class="application-answer-alternative">Other</span></label></li>
+          </ul>
+        </div>
+      </li>
+      <li class="application-question custom-question">
+        <div class="application-label">Are you legally authorized to work in the EU? <span class="required">✱</span></div>
+        <div class="application-field">
+          <ul data-qa="multiple-choice">
+            <li><label><input type="radio" name="cards[1c71][field0]" value="Yes" required><span class="application-answer-alternative">Yes</span></label></li>
+            <li><label><input type="radio" name="cards[1c71][field0]" value="No" required><span class="application-answer-alternative">No</span></label></li>
+          </ul>
+        </div>
+      </li>
+      <li class="application-question custom-question">
+        <div class="application-label">How did you hear about this opportunity? <span class="required">✱</span></div>
+        <div class="application-field">
+          <select name="cards[a619][field0]" required>
+            <option value="">Select...</option>
+            <option value="LinkedIn">LinkedIn</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </li>
+    </ul>
+    <h4>Additional information</h4>
+    <textarea placeholder="Add a cover letter or anything else you want to share." name="comments" id="additional-information"></textarea>
+    <div class="h-captcha" data-sitekey="abc"></div>
+    <input type="hidden" name="accountId" value="x">
+    <input type="hidden" name="h-captcha-response" id="hcaptchaResponseInput" value="">
+    <button type="submit">Submit application</button>
+  </form>
+</div>
+</body>
+</html>

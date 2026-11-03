@@ -1,0 +1,44 @@
+<!-- Synthetic: modelled on a public Teamtailor application page: a cookie banner whose checkboxes sit in the same
+     DOM, autocomplete tokens, bracketed names, hidden typing-metrics fields, consent checkboxes. -->
+<!doctype html>
+<html lang="en">
+<head><title>Solution Architect - Example</title></head>
+<body>
+<div id="cookie-banner" class="cookie-consent">
+  <label><input type="checkbox" id="strictly_necessary" checked disabled> Strictly necessary</label>
+  <label><input type="checkbox" id="analytics"> Analytics</label>
+  <label><input type="checkbox" id="marketing"> Marketing</label>
+</div>
+<form id="new_candidate" action="/applications" method="post">
+  <input type="hidden" name="authenticity_token" value="t">
+  <input type="hidden" name="form_metrics[pastes]" value="0">
+  <input type="hidden" name="form_metrics[keystrokes]" value="0">
+  <input type="hidden" name="form_metrics[pointer]" value="0">
+  <input type="hidden" name="device_signals" value="">
+  <h2>Questions</h2>
+  <div class="q">
+    <label for="n0">How many years of B2B SaaS Experience do you have?</label>
+    <input id="n0" type="number" name="candidate[answers_attributes][0][number]">
+  </div>
+  <div class="q">
+    <div class="label">Are you willing to relocate?</div>
+    <div><input id="b1t" type="radio" name="candidate[answers_attributes][1][boolean]" value="true"><label for="b1t">Yes</label>
+         <input id="b1f" type="radio" name="candidate[answers_attributes][1][boolean]" value="false"><label for="b1f">No</label></div>
+  </div>
+  <div class="q">
+    <div class="label">Which languages do you speak?</div>
+    <label><input type="checkbox" name="candidate[answers_attributes][3][choices][]" value="1"> French</label>
+    <label><input type="checkbox" name="candidate[answers_attributes][3][choices][]" value="2"> English</label>
+    <label><input type="checkbox" name="candidate[answers_attributes][3][choices][]" value="3"> German</label>
+  </div>
+  <h2>About you</h2>
+  <div class="q"><label for="fn">First name</label><input id="fn" type="text" name="candidate[first_name]" autocomplete="given-name" required></div>
+  <div class="q"><label for="ln">Last name</label><input id="ln" type="text" name="candidate[last_name]" autocomplete="family-name" required></div>
+  <div class="q"><label for="em">Email</label><input id="em" type="email" name="candidate[email]" autocomplete="email" required></div>
+  <div class="q"><label for="pw">Password</label><input id="pw" type="password" name="candidate[password]" autocomplete="new-password"></div>
+  <label><input type="checkbox" name="candidate[consent_given]"> I accept the privacy policy and the processing of my personal data</label>
+  <label><input type="checkbox" name="candidate[consent_given_future_jobs]"> Keep my data for future job opportunities</label>
+  <button type="submit">Send application</button>
+</form>
+</body>
+</html>

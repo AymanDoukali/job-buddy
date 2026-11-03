@@ -5,16 +5,18 @@ import { Alert, Badge, Button, Collapsible } from '../../src/ui/kit';
 import { TabPanel, Tabs, type TabItem } from '../../src/ui/Tabs';
 import { formatSalary, postingUrl, safeHref, shortUrl } from './format';
 import { MatchPanel } from './MatchPanel';
+import { ApplyPanel } from './ApplyPanel';
 import { CvPanel } from './CvPanel';
 import { cvFileName } from './cv-format';
 import { JobEditor } from './JobEditor';
 
-type Section = 'overview' | 'match' | 'cv';
+type Section = 'overview' | 'match' | 'cv' | 'apply';
 
 const SECTIONS: TabItem<Section>[] = [
   { id: 'overview', label: 'Overview', icon: 'file' },
   { id: 'match', label: 'Match', icon: 'target' },
   { id: 'cv', label: 'CV', icon: 'scissors' },
+  { id: 'apply', label: 'Apply', icon: 'clipboard' },
 ];
 
 let nextId = 0;
@@ -123,6 +125,11 @@ export function JobDetail({ job, onScored }: { job: JobOut; onScored?: () => voi
         {visited.has('cv') && (
           <div hidden={section !== 'cv'}>
             <CvPanel key={job.updated_at} jobId={job.id} fileName={cvFileName(job)} />
+          </div>
+        )}
+        {visited.has('apply') && (
+          <div hidden={section !== 'apply'}>
+            <ApplyPanel job={job} />
           </div>
         )}
       </TabPanel>

@@ -766,6 +766,111 @@
         ]
       }
     },
+    "/apply/classify": {
+      "post": {
+        "tags": [
+          "apply"
+        ],
+        "summary": "Classify",
+        "description": "What each scanned form field is asking for. Rules only: no AI, no profile, no stored data.",
+        "operationId": "classify_apply_classify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/jobs/{job_id}/apply/plan": {
+      "post": {
+        "tags": [
+          "apply"
+        ],
+        "summary": "Plan",
+        "description": "Proposed values for a scanned form, from the profile only (no AI, nothing is stored).\n\nIdentity fields are answered here and never leave the server; the extension decides what\nreaches the page after the user's review.",
+        "operationId": "plan_jobs__job_id__apply_plan_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/profile": {
       "get": {
         "tags": [
@@ -1177,6 +1282,39 @@
           "id"
         ],
         "title": "Certification"
+      },
+      "ClassifyIn": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FormField"
+            },
+            "type": "array",
+            "maxItems": 400,
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "title": "ClassifyIn"
+      },
+      "ClassifyOut": {
+        "properties": {
+          "guesses": {
+            "items": {
+              "$ref": "#/components/schemas/FieldGuess"
+            },
+            "type": "array",
+            "title": "Guesses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guesses"
+        ],
+        "title": "ClassifyOut"
       },
       "Component": {
         "properties": {
@@ -2262,6 +2400,205 @@
         ],
         "title": "ExperienceSummary",
         "description": "Total vs relevant experience (internships and work-study included)."
+      },
+      "FieldGuess": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "autocomplete",
+              "name",
+              "label",
+              "kind",
+              "skip",
+              "none"
+            ],
+            "title": "Source"
+          },
+          "sensitive": {
+            "type": "boolean",
+            "title": "Sensitive",
+            "default": false
+          },
+          "consent": {
+            "type": "boolean",
+            "title": "Consent",
+            "default": false
+          },
+          "skip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip"
+          },
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alternatives"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "confidence",
+          "source"
+        ],
+        "title": "FieldGuess",
+        "description": "What the form is asking for, as a key from a closed vocabulary (see classify.py)."
+      },
+      "FormField": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "email",
+              "tel",
+              "url",
+              "number",
+              "date",
+              "textarea",
+              "select",
+              "combobox",
+              "radio",
+              "checkbox",
+              "checkbox-group",
+              "file"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 600,
+            "title": "Label",
+            "default": ""
+          },
+          "hint": {
+            "type": "string",
+            "maxLength": 600,
+            "title": "Hint",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Name",
+            "default": ""
+          },
+          "element_id": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Element Id",
+            "default": ""
+          },
+          "autocomplete": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Autocomplete",
+            "default": ""
+          },
+          "placeholder": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Placeholder",
+            "default": ""
+          },
+          "section": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Section",
+            "default": ""
+          },
+          "input_type": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Input Type",
+            "default": ""
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          },
+          "has_value": {
+            "type": "boolean",
+            "title": "Has Value",
+            "default": false
+          },
+          "maxlength": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxlength"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 400,
+            "title": "Options"
+          },
+          "skip": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "FormField",
+        "description": "One question on the form (a radio or checkbox group is ONE field with several options)."
       },
       "Gap": {
         "properties": {
@@ -3589,6 +3926,27 @@
         ],
         "title": "PingPart"
       },
+      "PlanOut": {
+        "properties": {
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/Proposal"
+            },
+            "type": "array",
+            "title": "Proposals"
+          },
+          "profile_version": {
+            "type": "integer",
+            "title": "Profile Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proposals",
+          "profile_version"
+        ],
+        "title": "PlanOut"
+      },
       "Point": {
         "properties": {
           "text": {
@@ -3950,6 +4308,112 @@
           "id"
         ],
         "title": "Project"
+      },
+      "Proposal": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "review",
+              "needs_input",
+              "user_only",
+              "skipped",
+              "unsupported"
+            ],
+            "title": "Status"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "default": 0
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": ""
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "sensitive": {
+            "type": "boolean",
+            "title": "Sensitive",
+            "default": false
+          },
+          "consent": {
+            "type": "boolean",
+            "title": "Consent",
+            "default": false
+          },
+          "skip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip"
+          },
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alternatives"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "status"
+        ],
+        "title": "Proposal",
+        "description": "What to write in one field. For a select/radio/combobox `value` is the option's own text\nas shown on the page; for a checkbox group `values` are option texts; a lone checkbox uses\n`checked`."
       },
       "RequirementOut": {
         "properties": {

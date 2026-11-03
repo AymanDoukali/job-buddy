@@ -2,6 +2,7 @@ import type { ServerStatus } from '../../src/api/protocol';
 import { Icon } from '../../src/ui/Icon';
 import { Button, Collapsible } from '../../src/ui/kit';
 import { AiConnection } from './AiConnection';
+import { AutofillSettingsCard } from './AutofillSettings';
 import { Debug } from './Debug';
 import type { Tone } from './App';
 
@@ -46,6 +47,8 @@ export function SettingsTab({ status, tone, text, tabId, onUnpair }: Props) {
       </section>
 
       <AiConnection />
+
+      <AutofillSettingsCard />
 
       <Collapsible title={<><Icon name="wrench" size={15} /> Advanced</>} plain>
         <Debug tabId={tabId} />

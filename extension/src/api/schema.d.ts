@@ -234,6 +234,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/apply/classify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Classify
+         * @description What each scanned form field is asking for. Rules only: no AI, no profile, no stored data.
+         */
+        post: operations["classify_apply_classify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/apply/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan
+         * @description Proposed values for a scanned form, from the profile only (no AI, nothing is stored).
+         *
+         *     Identity fields are answered here and never leave the server; the extension decides what
+         *     reaches the page after the user's review.
+         */
+        post: operations["plan_jobs__job_id__apply_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profile": {
         parameters: {
             query?: never;
@@ -397,6 +440,16 @@ export interface components {
             issuer: string;
             /** Date */
             date?: string | null;
+        };
+        /** ClassifyIn */
+        ClassifyIn: {
+            /** Fields */
+            fields: components["schemas"]["FormField"][];
+        };
+        /** ClassifyOut */
+        ClassifyOut: {
+            /** Guesses */
+            guesses: components["schemas"]["FieldGuess"][];
         };
         /**
          * Component
@@ -772,6 +825,111 @@ export interface components {
             relevant_ids: string[];
             /** Required Years */
             required_years: number | null;
+        };
+        /**
+         * FieldGuess
+         * @description What the form is asking for, as a key from a closed vocabulary (see classify.py).
+         */
+        FieldGuess: {
+            /** Id */
+            id: string;
+            /** Key */
+            key: string;
+            /** Confidence */
+            confidence: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "autocomplete" | "name" | "label" | "kind" | "skip" | "none";
+            /**
+             * Sensitive
+             * @default false
+             */
+            sensitive: boolean;
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+            /** Skip */
+            skip?: string | null;
+            /** Alternatives */
+            alternatives?: string[];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /**
+         * FormField
+         * @description One question on the form (a radio or checkbox group is ONE field with several options).
+         */
+        FormField: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "email" | "tel" | "url" | "number" | "date" | "textarea" | "select" | "combobox" | "radio" | "checkbox" | "checkbox-group" | "file";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Element Id
+             * @default
+             */
+            element_id: string;
+            /**
+             * Autocomplete
+             * @default
+             */
+            autocomplete: string;
+            /**
+             * Placeholder
+             * @default
+             */
+            placeholder: string;
+            /**
+             * Section
+             * @default
+             */
+            section: string;
+            /**
+             * Input Type
+             * @default
+             */
+            input_type: string;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Has Value
+             * @default false
+             */
+            has_value: boolean;
+            /** Maxlength */
+            maxlength?: number | null;
+            /** Options */
+            options?: string[];
+            /** Skip */
+            skip?: string | null;
         };
         /** Gap */
         Gap: {
@@ -1177,6 +1335,13 @@ export interface components {
             /** Role */
             role?: string | null;
         };
+        /** PlanOut */
+        PlanOut: {
+            /** Proposals */
+            proposals: components["schemas"]["Proposal"][];
+            /** Profile Version */
+            profile_version: number;
+        };
         /** Point */
         Point: {
             /** Text */
@@ -1310,6 +1475,58 @@ export interface components {
             bullets?: string[];
             /** Skills */
             skills?: string[];
+        };
+        /**
+         * Proposal
+         * @description What to write in one field. For a select/radio/combobox `value` is the option's own text
+         *     as shown on the page; for a checkbox group `values` are option texts; a lone checkbox uses
+         *     `checked`.
+         */
+        Proposal: {
+            /** Id */
+            id: string;
+            /** Key */
+            key: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "review" | "needs_input" | "user_only" | "skipped" | "unsupported";
+            /** Value */
+            value?: string | null;
+            /** Values */
+            values?: string[];
+            /** Checked */
+            checked?: boolean | null;
+            /**
+             * Confidence
+             * @default 0
+             */
+            confidence: number;
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Sensitive
+             * @default false
+             */
+            sensitive: boolean;
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+            /** Skip */
+            skip?: string | null;
+            /** Alternatives */
+            alternatives?: string[];
         };
         /** RequirementOut */
         RequirementOut: {
@@ -1991,6 +2208,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MasterInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    classify_apply_classify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassifyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassifyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_jobs__job_id__apply_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassifyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
                 };
             };
             /** @description Validation Error */

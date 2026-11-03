@@ -1,0 +1,39 @@
+import type { FrameScan, ScannedField } from './types';
+
+/**
+ * Pages whose address says "this is the application form" (jobs.lever.co/x/id/apply, /candidature,
+ * /postuler...). Analysing them as a job would save a thin duplicate of the posting, so the toolbar
+ * click only opens the panel there. A posting and its form on one page (Greenhouse) are not matched.
+ */
+const APPLY_PATH = /(^|\/)(apply|applynow|application|applications|job-application|candidature|candidater|postuler)(\/|$)/i;
+
+export function looksLikeApplicationUrl(url: string): boolean {
+  try {
+    return APPLY_PATH.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** The scanned fields as the server's FormField (ids tagged with their frame; options as labels). */
+export function toFormFields(frames: FrameScan[]) {
+  return frames.flatMap(({ frameId, scan }) =>
+    scan.fields.map((f: ScannedField) => ({
+      id: `${frameId}:${f.id}`,
+      kind: f.kind,
+      label: f.label,
+      hint: f.hint,
+      name: f.name,
+      element_id: f.element_id,
+      autocomplete: f.autocomplete,
+      placeholder: f.placeholder,
+      section: f.section,
+      input_type: f.input_type,
+      required: f.required,
+      has_value: f.has_value,
+      maxlength: f.maxlength,
+      options: f.options.map((o) => o.label),
+      skip: f.skip,
+    })),
+  );
+}

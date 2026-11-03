@@ -1,3 +1,5 @@
+import type { FillItem, FillResult } from '../apply/fill';
+import type { ScanResponse } from '../apply/types';
 import type { components } from './schema';
 
 export type JobOut = components['schemas']['JobOut'];
@@ -11,6 +13,9 @@ export type MatchSummary = components['schemas']['MatchSummary'];
 export type CvDraft = components['schemas']['CvDraft'];
 export type CvEdits = components['schemas']['CvEdits'];
 export type MasterInfo = components['schemas']['MasterInfo'];
+
+export type FormField = components['schemas']['FormField'];
+export type Proposal = components['schemas']['Proposal'];
 
 export type ProfileResult = { ok: true; data: ProfileOut } | { ok: false; message: string };
 
@@ -53,7 +58,12 @@ export type Request =
   | { type: 'cv:update'; draftId: number; edits: CvEdits }
   | { type: 'cv:file'; draftId: number; kind: 'pdf' | 'tex' }
   | { type: 'master:get' }
-  | { type: 'master:put'; tex?: string; filename?: string; assets?: Record<string, string> };
+  | { type: 'master:put'; tex?: string; filename?: string; assets?: Record<string, string> }
+  | { type: 'apply:scan'; tabId: number }
+  | { type: 'apply:highlight'; tabId: number; frameId: number; id: string | null }
+  | { type: 'apply:plan'; jobId: number; fields: FormField[] }
+  | { type: 'apply:fill'; tabId: number; frameId: number; items: FillItem[] }
+  | { type: 'apply:undo'; tabId: number; frameId: number };
 
 export type ResponseMap = {
   status: ServerStatus;
@@ -82,6 +92,11 @@ export type ResponseMap = {
   'cv:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };
   'master:get': { ok: true; info: MasterInfo } | { ok: false; message: string };
   'master:put': { ok: true; info: MasterInfo } | { ok: false; message: string };
+  'apply:scan': ScanResponse;
+  'apply:highlight': { ok: true };
+  'apply:plan': { ok: true; proposals: Proposal[]; profileVersion: number } | { ok: false; message: string };
+  'apply:fill': { ok: true; results: FillResult[] } | { ok: false; message: string };
+  'apply:undo': { ok: true; restored: number } | { ok: false; message: string };
 };
 
 export function send<T extends Request>(req: T): Promise<ResponseMap[T['type']]> {

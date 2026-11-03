@@ -1,0 +1,38 @@
+<!-- Synthetic: a typical French career-site application next to a search box and a newsletter form. -->
+<!doctype html>
+<html lang="fr">
+<head><title>Postuler - Ingénieur IA</title></head>
+<body>
+<header>
+  <form role="search"><input type="search" name="q" placeholder="Rechercher une offre"></form>
+</header>
+<main>
+  <form id="newsletter"><label for="nl">Votre e-mail</label><input id="nl" type="email" name="nl"><button>OK</button></form>
+  <form id="candidature" class="application">
+    <h2>Vos informations</h2>
+    <fieldset>
+      <legend>Civilité *</legend>
+      <label><input type="radio" name="civ" value="M"> Monsieur</label>
+      <label><input type="radio" name="civ" value="F"> Madame</label>
+    </fieldset>
+    <label for="p">Prénom *</label><input id="p" name="prenom" type="text" required>
+    <label for="n">Nom *</label><input id="n" name="nom" type="text" required>
+    <label for="e">Adresse e-mail *</label><input id="e" name="email" type="email" required>
+    <label for="t">Téléphone portable</label><input id="t" name="tel" type="tel">
+    <label for="d">Date de naissance</label><input id="d" name="dob" type="date">
+    <label for="v">Ville</label><input id="v" name="ville" type="text">
+    <label for="pays">Pays de résidence</label>
+    <select id="pays" name="pays"><option value="">Choisir</option><option value="FR">France</option><option value="BE">Belgique</option></select>
+    <label for="nss">Numéro de sécurité sociale</label><input id="nss" name="nss" type="text">
+    <label for="ro">Lecture seule</label><input id="ro" name="ro" type="text" readonly value="x">
+    <h2>Votre candidature</h2>
+    <label for="cv">CV (PDF)</label><input id="cv" name="cv" type="file" accept=".pdf">
+    <label for="lm">Lettre de motivation</label><textarea id="lm" name="lm" maxlength="2000"></textarea>
+    <label for="pre">Prétentions salariales (brut annuel)</label><input id="pre" name="pretentions" type="text" value="45000">
+    <div style="display:none"><label for="secret">Champ caché</label><input id="secret" name="secret" type="text"></div>
+    <label><input type="checkbox" name="rgpd"> J'accepte la politique de confidentialité *</label>
+    <button type="submit">Envoyer ma candidature</button>
+  </form>
+</main>
+</body>
+</html>

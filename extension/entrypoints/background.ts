@@ -11,11 +11,16 @@ import type {
   ProfileResult,
   Request,
 } from '../src/api/protocol';
+import type { components } from '../src/api/schema';
 import { normalizeProfile, withSkill } from '../src/profile/model';
 import { analysisItem, tokenItem } from '../src/api/storage';
+import { looksLikeApplicationUrl } from '../src/apply/page';
 import { analyzeTab } from '../src/background/analyze';
+import { fillFrame, highlightField, scanTab, undoFrame } from '../src/background/apply';
 import { formatFailure } from '../src/background/errors';
 import { api, checkStatus } from '../src/background/server';
+
+type PlanOut = components['schemas']['PlanOut'];
 
 const MATCH_TIMEOUT_MS = 120_000;
 // The whole pipeline: about ten strong-model calls (some in parallel), a review round and several
@@ -155,6 +160,22 @@ async function handle(req: Request) {
       const res = await api<MatchSummary[]>('/matches?limit=20');
       return res.ok ? { ok: true, matches: res.data } : { ok: false, message: formatFailure(res) };
     }
+    case 'apply:scan':
+      return scanTab(req.tabId);
+    case 'apply:highlight':
+      await highlightField(req.tabId, req.frameId, req.id);
+      return { ok: true };
+    case 'apply:plan': {
+      const body = JSON.stringify({ fields: req.fields });
+      const res = await api<PlanOut>(`/jobs/${req.jobId}/apply/plan`, { method: 'POST', body });
+      return res.ok
+        ? { ok: true, proposals: res.data.proposals, profileVersion: res.data.profile_version }
+        : { ok: false, message: formatFailure(res) };
+    }
+    case 'apply:fill':
+      return fillFrame(req.tabId, req.frameId, req.items);
+    case 'apply:undo':
+      return undoFrame(req.tabId, req.frameId);
   }
 }
 
@@ -182,6 +203,9 @@ export default defineBackground(() => {
     if (tab.id == null) return;
     // sidePanel.open must be called synchronously inside the user gesture.
     browser.sidePanel.open({ tabId: tab.id }).catch(console.error);
+    // On an application form (/apply, /candidature...) there is no job to read: only open the panel
+    // (the click still grants access to the form for the Apply tab).
+    if (tab.url && looksLikeApplicationUrl(tab.url)) return;
     analyzeTab(tab.id).catch(console.error);
   });
 

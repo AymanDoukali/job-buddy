@@ -1,0 +1,75 @@
+<!-- Synthetic: modelled on the structure of a public job-boards.greenhouse.io application form (ARIA labels,
+     opaque question ids, react-select comboboxes, visually hidden file inputs). No real company or person. -->
+<!doctype html>
+<html lang="en">
+<head><title>Job Application for Data Engineer at Example Corp</title></head>
+<body>
+<header><button type="button" aria-label="Apply">Apply</button></header>
+<main>
+  <h1>Data Engineer</h1>
+  <form>
+    <h2>Apply for this job</h2>
+    <div class="text-input-wrapper">
+      <label for="first_name">First Name<span>*</span></label>
+      <input id="first_name" class="input" aria-label="First Name" aria-required="true" type="text" maxlength="255">
+    </div>
+    <div class="text-input-wrapper">
+      <label for="last_name">Last Name<span>*</span></label>
+      <input id="last_name" class="input" aria-label="Last Name" aria-required="true" type="text">
+    </div>
+    <div class="text-input-wrapper">
+      <label for="email">Email<span>*</span></label>
+      <input id="email" class="input" aria-label="Email" aria-required="true" type="text">
+    </div>
+    <div class="text-input-wrapper">
+      <label for="phone">Phone</label>
+      <input id="phone" class="input" aria-label="Phone" aria-required="false" type="tel">
+    </div>
+    <div class="file-upload">
+      <label id="resume-label">Resume/CV<span>*</span></label>
+      <button type="button">Attach</button>
+      <input id="resume" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf" aria-labelledby="resume-label">
+      <button type="button" data-testid="resume-text">Enter manually</button>
+    </div>
+    <div class="file-upload">
+      <label id="cover_letter-label">Cover Letter</label>
+      <input id="cover_letter" class="visually-hidden" type="file" accept=".pdf,.doc,.docx" aria-labelledby="cover_letter-label">
+    </div>
+    <div class="select">
+      <label id="country-label" for="country">What is your current country of residence?<span>*</span></label>
+      <div class="select__control">
+        <input id="country" class="select__input" role="combobox" aria-haspopup="true" aria-autocomplete="list" autocomplete="off" aria-labelledby="country-label" type="text">
+      </div>
+      <input required tabindex="-1" aria-hidden="true" class="remix-css-requiredInput" value="">
+    </div>
+    <div class="text-input-wrapper">
+      <label for="question_1001">LinkedIn Profile</label>
+      <input id="question_1001" class="input" aria-label="LinkedIn Profile" type="text">
+    </div>
+    <div class="text-input-wrapper">
+      <label for="question_1002">What's the name you'd prefer us to use throughout the interview process?</label>
+      <input id="question_1002" class="input" type="text">
+    </div>
+    <div class="select">
+      <label id="visa-label" for="question_1003">Will you now or in the future require sponsorship for a visa?<span>*</span></label>
+      <select id="question_1003" aria-labelledby="visa-label" required>
+        <option value="">Select...</option>
+        <option value="1">Yes</option>
+        <option value="2">No</option>
+      </select>
+    </div>
+    <h2>Voluntary self-identification</h2>
+    <div class="select">
+      <label id="gender-label" for="gender">Gender</label>
+      <select id="gender" name="gender" aria-labelledby="gender-label">
+        <option value="">Select...</option>
+        <option value="1">Male</option>
+        <option value="2">Female</option>
+        <option value="3">Decline to self identify</option>
+      </select>
+    </div>
+    <button type="submit">Submit application</button>
+  </form>
+</main>
+</body>
+</html>

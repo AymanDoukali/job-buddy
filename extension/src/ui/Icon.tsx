@@ -29,7 +29,8 @@ const PATHS = {
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   graduation: 'M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5',
   pencil: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4',
-  wrench: 'M14.7 6.3a4 4 0 0 0 4.9 4.9l-9.5 9.5a2 2 0 0 1-2.8-2.8z',
+  clipboard: 'M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 6H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2M9 12h6M9 16h4',
+  wrench:'M14.7 6.3a4 4 0 0 0 4.9 4.9l-9.5 9.5a2 2 0 0 1-2.8-2.8z',
 } as const;
 
 export type IconName = keyof typeof PATHS;
