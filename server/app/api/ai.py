@@ -1,7 +1,10 @@
+import time
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from app.ai import AIError, EdenClient
+from app.config import CV_ROLES
 from app.security import require_token
 
 router = APIRouter(prefix="/ai", tags=["ai"], dependencies=[Depends(require_token)])
@@ -23,11 +26,18 @@ class PingPart(BaseModel):
     kind: str | None = None  # error kind when not ok: auth, rate-limit, network, ...
     source: str | None = None  # when not ok: "ai" (provider/model) or "server" (our setup)
     hint: str | None = None  # what to do about it
+    role: str | None = None  # CV models only: which steps use it ("planner", "composer", "judge")
 
 
 class PingOut(BaseModel):
     chat: PingPart
     embedding: PingPart
+    # One check per distinct model used by CV tailoring (cv.default_model, cv.models), if any.
+    cv: list[PingPart] = []
+
+
+class _Pong(BaseModel):
+    word: str
 
 
 @router.get("/status", response_model=AIStatus)
@@ -51,7 +61,7 @@ def ping(request: Request) -> PingOut:
     reason = request.app.state.ai_reason or "AI is not configured."
     if client is None or cfg is None:
         no = _failed("-", AIError("not-configured", reason))
-        return PingOut(chat=no, embedding=no)
+        return PingOut(chat=no, embedding=no, cv=[])
 
     try:
         r = client.chat(
@@ -70,7 +80,44 @@ def ping(request: Request) -> PingOut:
         )
     except AIError as err:
         embedding = _failed(cfg.embedding_model, err)
-    return PingOut(chat=chat, embedding=embedding)
+    return PingOut(chat=chat, embedding=embedding, cv=_ping_cv_models(request, client))
+
+
+def _ping_cv_models(request: Request, client: EdenClient) -> list[PingPart]:
+    """A tiny structured call to each model set for CV tailoring. It confirms in one click that the
+    id exists on Eden, accepts the temperature setting and can answer in the structured mode."""
+    cfg = request.app.state.cv_config
+    roles: dict[str, list[str]] = {}
+    for role in CV_ROLES:
+        if model := cfg.model_for(role):
+            roles.setdefault(model, []).append(role)
+    parts = []
+    for model, names in roles.items():
+        label = ", ".join(names)
+        try:
+            started = time.monotonic()
+            parsed, _ = client.chat_json(
+                [{"role": "user", "content": 'Answer with JSON: {"word": "pong"}'}],
+                _Pong,
+                model=model,
+                retries=1,
+                temperature=cfg.temperature,
+                timeout=cfg.ai_timeout_seconds,
+            )
+            parts.append(
+                PingPart(
+                    ok=True,
+                    model=model,
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                    detail=f"structured answer: {parsed.word[:20]}",
+                    role=label,
+                )
+            )
+        except AIError as err:
+            failed = _failed(model, err)
+            failed.role = label
+            parts.append(failed)
+    return parts
 
 
 def _failed(model: str, err: AIError) -> PingPart:

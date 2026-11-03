@@ -18,8 +18,9 @@ import { formatFailure } from '../src/background/errors';
 import { api, checkStatus } from '../src/background/server';
 
 const MATCH_TIMEOUT_MS = 120_000;
-// Two AI calls and several LaTeX builds.
-const CV_TIMEOUT_MS = 240_000;
+// The whole pipeline: about ten strong-model calls (some in parallel), a review round and several
+// LaTeX builds.
+const CV_TIMEOUT_MS = 600_000;
 const CV_EDIT_TIMEOUT_MS = 90_000;
 
 /** Bytes -> base64 in chunks (spreading a large array into one call overflows the stack). */
@@ -80,8 +81,8 @@ async function handle(req: Request) {
       return res.ok ? { ok: true, data: res.data } : { ok: false, message: formatFailure(res) };
     }
     case 'ai:ping': {
-      // Two real model calls: allow far longer than a local request.
-      const res = await api<PingOut>('/ai/ping', { method: 'POST' }, 40_000);
+      // Real model calls (chat, embeddings, one structured call per CV model): far longer than a local request.
+      const res = await api<PingOut>('/ai/ping', { method: 'POST' }, 120_000);
       return res.ok ? { ok: true, data: res.data } : { ok: false, message: formatFailure(res) };
     }
     case 'jobs:list': {

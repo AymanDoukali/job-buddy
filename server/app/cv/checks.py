@@ -17,7 +17,7 @@ import re
 
 from app.cv.latex import normalize_text
 from app.matching.normalize import contains_term, fold
-from app.matching.skills import _VARIANTS, canon
+from app.matching.skills import _VARIANTS, canon, listed_in, mentions
 
 MAX_BULLET_CHARS = 260  # about two lines of the master's layout
 
@@ -121,7 +121,12 @@ def _supported(term: str, haystack: str, words_in: set[str], aliases: list[set[s
     return any(term_words <= phrase for phrase in aliases)
 
 
-def check_bullet(text: str, sources: list[str], extra_terms: list[str] | None = None) -> list[str]:
+def check_bullet(
+    text: str,
+    sources: list[str],
+    extra_terms: list[str] | None = None,
+    max_chars: int = MAX_BULLET_CHARS,
+) -> list[str]:
     """Problems with `text` given the plain-text `sources` (cited facts) and the entry's skills.
 
     Returns an empty list when the bullet adds nothing the sources do not support.
@@ -130,8 +135,8 @@ def check_bullet(text: str, sources: list[str], extra_terms: list[str] | None = 
     clean = normalize_text(text)
     if not clean:
         return ["The bullet is empty."]
-    if len(clean) > MAX_BULLET_CHARS:
-        problems.append(f"Too long ({len(clean)} characters, at most {MAX_BULLET_CHARS}).")
+    if len(clean) > max_chars:
+        problems.append(f"Too long ({len(clean)} characters, at most {max_chars}).")
 
     source_text = " ".join([*sources, *(extra_terms or [])])
     haystack = fold(source_text)
@@ -156,3 +161,38 @@ def check_bullet(text: str, sources: list[str], extra_terms: list[str] | None = 
             problems.append(f"Claims a result the cited facts do not state ('{hit}').")
             break
     return problems
+
+
+def keyword_problems(
+    text: str, keywords: list[str], sources: list[str], extra_terms: list[str] | None = None
+) -> list[str]:
+    """Posting keywords the writer worked into `text` must be backed by the cited facts.
+
+    A keyword that does not appear in the text is simply not used (no problem). One that does
+    appear must be shown by a cited fact, or be one of the entry's own skills."""
+    joined = " ".join(sources)
+    problems = []
+    for kw in dict.fromkeys(k.strip() for k in keywords if k.strip()):
+        if not mentions(kw, text):
+            continue
+        if mentions(kw, joined) or listed_in(kw, extra_terms or []):
+            continue
+        problems.append(f"The keyword '{kw}' is used but no cited fact shows it.")
+    return problems
+
+
+def _opener(text: str) -> str:
+    words_ = re.findall(r"[A-Za-zÀ-ÿ0-9]+", text)
+    return fold(words_[0]) if words_ else ""
+
+
+def compact_problems(compact: str, *wordings: str) -> list[str]:
+    """A one-line version keeps the opening word of the full wording (or of the original): the
+    CV then reads as one style ("Conception de...", "Développement de...") instead of mixing
+    sentences and fragments."""
+    if not compact:
+        return []
+    allowed = {_opener(w) for w in wordings if w}
+    if _opener(compact) not in allowed:
+        return ["The one-line version must open like the bullet does, with its action noun."]
+    return []

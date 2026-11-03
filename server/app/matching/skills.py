@@ -312,3 +312,18 @@ def skill_coverage(required: list[str], nice: list[str], profile: Profile) -> Co
     if total:
         cov.score = round(100 * earned / total)
     return cov
+
+
+# -- single-text checks, for the CV pipeline -----------------------------------------------------
+def mentions(skill: str, text: str) -> bool:
+    """Does `text` (a bullet, a summary...) show `skill`? Same alias, whole-token, negation and
+    ambiguity rules as the coverage score."""
+    variants = _VARIANTS.get(canon(skill), {canon(skill)})
+    snippet, _ = _text_hit(_prose(text), variants)
+    return snippet is not None
+
+
+def listed_in(skill: str, entries: list[str]) -> bool:
+    """Is `skill` one of the entries of a skills list (aliases included)?"""
+    variants = _VARIANTS.get(canon(skill), {canon(skill)})
+    return _list_hit(_entries(entries), variants)

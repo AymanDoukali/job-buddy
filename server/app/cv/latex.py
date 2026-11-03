@@ -161,6 +161,9 @@ class MasterCv:
     projects: list[Call]
     photo_file: str | None  # file named by \cvphotofile, if the photo is switched on
     photo_on: bool
+    profile: Call | None = None  # the \cvprofile{...} summary, if the master has one
+    skillcats: list[Call] = field(default_factory=list)  # its \cvskillcat{label}{items} columns
+    skills_span: tuple[int, int] | None = None  # the whole skills block (columns included)
 
     @property
     def n_pages_hint(self) -> int:  # the master is one page; compile measures the truth
@@ -178,13 +181,33 @@ def parse_master(source: str) -> MasterCv:
     photo_on = bool(re.search(r"^\s*\\cvphototrue", source, re.M)) and not re.search(
         r"^\s*\\cvphotofalse", source, re.M
     )
+    profiles = find_calls(source, "cvprofile", 1, body_start)
+    skillcats = find_calls(source, "cvskillcat", 2, body_start)
     return MasterCv(
         source=source,
         experiences=find_calls(source, "cvexperience", 5, body_start),
         projects=find_calls(source, "cvproject", 3, body_start),
         photo_file=photo_file,
         photo_on=photo_on,
+        profile=profiles[0] if profiles else None,
+        skillcats=skillcats,
+        skills_span=_skills_span(source, skillcats),
     )
+
+
+def _skills_span(source: str, cats: list[Call]) -> tuple[int, int] | None:
+    """The skills block: from the `\\noindent` that opens the first column to the end of the last
+    column's minipage. None when the columns are not laid out as minipages (then only the column
+    texts can be replaced, and the block's height is not measured)."""
+    if not cats:
+        return None
+    start = source.rfind("\\noindent", 0, cats[0].start)
+    if start < 0 or source.count("\\cvsection", start, cats[0].start):
+        return None
+    close = source.find("\\end{minipage}", cats[-1].end)
+    if close < 0:
+        return None
+    return start, close + len("\\end{minipage}")
 
 
 _DATES = re.compile(r"(\d{2})/(\d{4})\s*(?:--|\u2013|-)\s*(?:(\d{2})/(\d{4})|\S+)")
@@ -223,22 +246,43 @@ def stack_line(tokens: list[str]) -> str:
     return r" \textperiodcentered\ ".join(escape(t) for t in tokens)
 
 
+def render_profile(text: str) -> str:
+    return f"\\cvprofile{{{escape(text)}}}"
+
+
+def render_skillcat(label: str, items: list[str]) -> str:
+    return f"\\cvskillcat{{{escape(label)}}}{{{stack_line(items)}}}"
+
+
+def replace_spans(source: str, spans: list[tuple[int, int, str]]) -> str:
+    """Replace several non-overlapping `(start, end, text)` spans of `source` at once."""
+    out = source
+    for start, end, text in sorted(spans, key=lambda s: s[0], reverse=True):
+        out = out[:start] + text + out[end:]
+    return out
+
+
 BLANK_LINE = "\n\n"  # what the master puts between two entries
 
 
-def replace_run(source: str, calls: list[Call], blocks: list[str]) -> str:
-    """Replace the run of consecutive entries `calls` by `blocks` (the new texts, in order).
+def run_span(source: str, calls: list[Call], blocks: list[str]) -> tuple[int, int, str]:
+    """The span (start, end, new text) that replaces the run of consecutive entries `calls`.
 
     Only the text from the first call to the end of the last one changes. When the number of
     blocks is unchanged, the original text between entries is kept too, so writing back each
     entry's own original text reproduces the source exactly.
     """
-    if not calls:
-        return source
     gaps = [source[a.end : b.start] for a, b in zip(calls, calls[1:], strict=False)]
     default_gap = gaps[0] if gaps else BLANK_LINE
     if len(blocks) == len(calls):
         joined = "".join(b + (gaps[i] if i < len(gaps) else "") for i, b in enumerate(blocks))
     else:
         joined = default_gap.join(blocks)
-    return source[: calls[0].start] + joined + source[calls[-1].end :]
+    return calls[0].start, calls[-1].end, joined
+
+
+def replace_run(source: str, calls: list[Call], blocks: list[str]) -> str:
+    """Replace the run of consecutive entries `calls` by `blocks` (the new texts, in order)."""
+    if not calls:
+        return source
+    return replace_spans(source, [run_span(source, calls, blocks)])

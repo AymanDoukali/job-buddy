@@ -70,6 +70,25 @@ def _stack_tokens(raw: str) -> list[str]:
     return [unescape(p) for p in parts if p.strip()]
 
 
+def same_period(master_dates: tuple[str, str | None] | None, start: str | None, end: str | None):
+    """Is the master's period the profile's? The start must be the same; an end that is open on
+    either side matches any end (a contract printed as 09/2026 -- 02/2027 is current in the
+    profile until it is over)."""
+    if master_dates is None or master_dates[0] != start:
+        return False
+    return master_dates[1] == end or master_dates[1] is None or end is None
+
+
+def unmatched_master_experiences(profile: Profile, master: MasterCv) -> list[str]:
+    """Dates of the master's experiences that no profile experience matches: they stay as they
+    are in the master."""
+    return [
+        c.args[0].strip()
+        for c in master.experiences
+        if not any(same_period(parse_dates(c.args[0]), e.start, e.end) for e in profile.experiences)
+    ]
+
+
 def build_pool(profile: Profile, master: MasterCv) -> list[PoolEntry]:
     """Experiences (only those the master CV has, in its order) then every profile project."""
     pool: list[PoolEntry] = []
@@ -79,7 +98,7 @@ def build_pool(profile: Profile, master: MasterCv) -> list[PoolEntry]:
             (
                 (i, c)
                 for i, c in enumerate(master.experiences)
-                if parse_dates(c.args[0]) == (exp.start, exp.end)
+                if same_period(parse_dates(c.args[0]), exp.start, exp.end)
             ),
             None,
         )

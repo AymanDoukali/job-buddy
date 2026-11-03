@@ -3,10 +3,16 @@ from pathlib import Path
 
 import pytest
 
-from app.ai.eden import ChatResult
+from app.ai.eden import AIError, ChatResult
 from app.config import AIConfig, CvConfig, settings
+from app.cv.brief import _RawBrief
+from app.cv.compose import _Composition, _EntryPick, _Pick
+from app.cv.edit import _RawEdit
 from app.cv.latex import parse_master
 from app.cv.plan import _RawJudgement, _RawPlan, _Verdict
+from app.cv.review import _RawReview
+from app.cv.strategy import RawStrategy
+from app.cv.write import _Written, _WrittenBullet
 from app.matching.llm import JobRequirements
 from tests.test_cv_core import FIXTURE, PROFILE
 from tests.test_matching_api import FakeAI, get, post, save_job
@@ -26,6 +32,22 @@ class CvFakeAI(FakeAI):
         super().__init__()
         self.cfg = AIConfig(chat_model="fake/chat", embedding_model="fake/embed")
         self.judge_says: dict[str, str] = {"Observabilité": "stronger"}
+        # What the composer answers, one item per call (the last one repeats). Empty = it fails,
+        # so the knapsack solver chooses, which is what most tests below rely on.
+        self.compositions: list[_Composition | AIError] = []
+        self.compose_prompts: list[str] = []
+        self.models_used: list[str | None] = []
+        self.options_used: list[dict] = []
+        self.calls: list[tuple[type, str | None]] = []  # (schema, model) of every chat call
+        self.brief = default_brief()
+        self.strategy_error: AIError | None = None
+        self.writer_errors: dict[str, AIError] = {}
+        self.repairs: dict[str, str] = {}  # fact id -> the wording a reviewer's fix produces
+        self.repair_prompts: list[str] = []
+        self.edit: _RawEdit | None = (
+            None  # None = the editor fails: Profil and Skills stay the master's
+        )
+        self.review: _RawReview | None = None  # None = the reviewer fails
         self.plan = _RawPlan.model_validate(
             {
                 "experiences": [
@@ -92,14 +114,51 @@ class CvFakeAI(FakeAI):
             }
         )
 
-    def chat_json(self, messages, schema, *, model=None, retries=2):
+    def chat_json(self, messages, schema, *, model=None, retries=2, **options):
         self.chat_calls.append(schema)
+        self.models_used.append(model)
+        self.calls.append((schema, model))
+        self.options_used.append(options)
         self.prompts.append(" ".join(m["content"] for m in messages))
         chat = ChatResult("", "fake/chat", 1, 1, 0.002, 1)
         if schema is JobRequirements:
             return JobRequirements(required_skills=["Python", "RAG"]), chat
-        if schema is _RawPlan:
-            return self.plan, chat
+        if schema is _RawBrief:
+            if isinstance(self.brief, Exception):
+                raise self.brief
+            return self.brief, chat
+        if schema is RawStrategy:
+            if self.strategy_error is not None:
+                raise self.strategy_error
+            return self.strategy(), chat
+        if schema is _Written:
+            user = messages[1]["content"]
+            ref = user.split("<entry>\n")[1].split(" ")[0]
+            if ref in self.writer_errors:
+                raise self.writer_errors[ref]
+            if "Reviewer's instruction for the bullet of " in user:
+                fact = user.split("Reviewer's instruction for the bullet of ")[1].split(":")[0]
+                self.repair_prompts.append(user)
+                text = self.repairs[fact]
+                return _Written(bullets=[_WrittenBullet(sources=[fact], full=text)]), chat
+            return self.written(ref), chat
+        if schema is _RawEdit:
+            if self.edit is None:
+                raise AIError("bad-response", "The model did not return valid structured output.")
+            return self.edit, chat
+        if schema is _RawReview:
+            if self.review is None:
+                raise AIError("bad-response", "The model did not return valid structured output.")
+            return self.review, chat
+        if schema is _Composition:
+            self.compose_prompts.append(" ".join(m["content"] for m in messages))
+            n = self.chat_calls.count(_Composition) - 1
+            if not self.compositions:
+                raise AIError("bad-response", "The model did not return valid structured output.")
+            answer = self.compositions[min(n, len(self.compositions) - 1)]
+            if isinstance(answer, AIError):
+                raise answer
+            return answer, chat
         assert schema is _RawJudgement
         verdicts = []
         for block in messages[1]["content"].split("\n\n"):
@@ -114,6 +173,71 @@ class CvFakeAI(FakeAI):
             )
         return _RawJudgement(verdicts=verdicts), chat
 
+    # -- what the pipeline's other AI steps answer, derived from `self.plan` ----------------------
+    def strategy(self) -> RawStrategy:
+        def entry(p):
+            facts = [
+                {"fact_id": s, "role": "lead" if n == 0 else "support", "lines": 2}
+                for n, b in enumerate(p.bullets)
+                for s in b.sources[:1]
+            ]
+            return {"ref": p.ref, "include": True, "facts": facts}
+
+        return RawStrategy.model_validate(
+            {
+                "angle": "Show agentic RAG built and used in production.",
+                "themes": [{"name": "RAG in production", "requirement_ids": ["R1", "R2"]}],
+                "experiences": [entry(p) for p in self.plan.experiences],
+                "projects": [entry(p) for p in self.plan.projects],
+                "proof_map": [{"requirement_id": "R5", "fact_ids": ["E1.1"]}],
+                "summary_points": ["Agentic RAG engineer"],
+                "skills_focus": ["Python", "RAG"],
+                "gaps": [],
+            }
+        )
+
+    def written(self, ref: str) -> _Written:
+        p = next((e for e in [*self.plan.experiences, *self.plan.projects] if e.ref == ref), None)
+        if p is None:  # an entry the scripted plan does not cover
+            return _Written()
+        return _Written(
+            bullets=[
+                _WrittenBullet(sources=b.sources, full=b.text, compact=b.short, keywords_used=[])
+                for b in p.bullets
+            ],
+            stack=p.stack,
+        )
+
+
+def default_brief() -> _RawBrief:
+    ask = {"variants": [], "kind": "skill", "importance": "must"}
+    return _RawBrief.model_validate(
+        {
+            "role_title": "Ingénieur IA",
+            "seniority": "mid",
+            "requirements": [
+                {"term": "Python", "quote": "agents en Python", **ask},
+                {"term": "RAG", "quote": "systèmes RAG", **ask},
+                {"term": "agents", "quote": "RAG et agents", **{**ask, "importance": "should"}},
+                {
+                    "term": "Rust",
+                    "quote": "ingénieur IA",  # an ask the profile cannot back: a gap
+                    **ask,
+                },
+                {
+                    "term": "système RAG en production",
+                    "kind": "proof",
+                    "importance": "must",
+                    "variants": [],
+                    "quote": "systèmes RAG",
+                },
+            ],
+            "duties": ["Construire des systèmes RAG et agents"],
+            "proof_expected": ["un système RAG construit"],
+            "tone": "direct",
+        }
+    )
+
 
 @pytest.fixture
 def cv_env(client, tmp_path):
@@ -122,7 +246,7 @@ def cv_env(client, tmp_path):
     master.parent.mkdir()
     master.write_text(FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
     client.app.state.cv_config = CvConfig(
-        master_tex=master, assets_dir=master.parent, max_compiles=12
+        master_tex=master, assets_dir=master.parent, max_compiles=12, writer_parallelism=1
     )
     ai = CvFakeAI()
     client.app.state.ai = ai
@@ -194,7 +318,7 @@ def test_tailoring_replaces_only_experiences_and_projects_and_keeps_the_page(cv_
     pdf = get(client, f"/cv/{d['id']}/pdf")
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
     assert pdf.headers["content-type"] == "application/pdf"
-    assert exp1["included"] and ai.chat_calls.count(_RawPlan) == 1
+    assert exp1["included"] and ai.chat_calls.count(_Written) == 4  # E1, E2, P3, P2
 
 
 @needs_tex
@@ -369,7 +493,7 @@ def _crowd_profile_and_plan(client, ai, count=7, free_pt=60):
     plan["experiences"][1]["bullets"] = [
         {
             "text": profile["experiences"][1]["bullets"][i],
-            "short": f"Module {words[i]} de traitement de documents avec Python et FAISS.",
+            "short": f"Développement du module {words[i]} avec Python et FAISS.",
             "sources": [f"E2.{i + 1}"],
             "priority": 5,
         }
@@ -410,7 +534,7 @@ def test_a_short_version_can_be_chosen_in_the_panel_and_a_refused_one_cannot(cv_
     client, ai = cv_env
     _crowd_profile_and_plan(client, ai, count=4)
     ai.judge_says["module bravo"] = "adds_claim"
-    ai.plan.experiences[1].bullets[1].short = "Module bravo de traitement avec Python."
+    ai.plan.experiences[1].bullets[1].short = "Développement du module bravo avec Python."
     d = post(client, f"/jobs/{client.job_id}/cv?force=true").json()
     by_id = {b["id"]: b for e in d["entries"] for b in e["bullets"]}
     good, refused = by_id["E2.b1"], by_id["E2.b2"]
@@ -424,3 +548,162 @@ def test_a_short_version_can_be_chosen_in_the_panel_and_a_refused_one_cannot(cv_
     ok = put({"entries": [{"id": "exp-alt", "bullets": [{"id": "E2.b1", "use": "short"}]}]})
     assert ok.status_code == 200, ok.text
     assert good["short"] in tex_of(client, d["id"])
+
+
+# -- the AI chooses the layout -----------------------------------------------------------------------
+def composition(*picks, reasoning="Le projet de trading est le plus proche de l'offre."):
+    return _Composition(
+        entries=[
+            _EntryPick(ref=ref, bullets=[_Pick(id=i, use=u) for i, u in bullets])
+            for ref, bullets in picks
+        ],
+        reasoning=reasoning,
+    )
+
+
+GOOD_CHOICE = composition(
+    ("E1", [("E1.b1", "tailored"), ("E1.b2", "original")]),
+    ("E2", [("E2.b1", "tailored")]),
+    ("P2", [("P2.b1", "original")]),
+    ("P3", [("P3.b1", "original")]),
+)
+
+
+@needs_tex
+def test_the_ai_chooses_bullets_wordings_and_the_order_of_projects(cv_env):
+    client, ai = cv_env
+    ai.compositions = [GOOD_CHOICE]
+    d = post(client, f"/jobs/{client.job_id}/cv").json()
+    assert d["layout"]["fits"] and d["layout"]["pages"] == 1
+    notes = " ".join(d["notes"])
+    assert "chosen by the AI" in notes and "AI layout choice: Le projet de trading" in notes
+
+    by_id = {b["id"]: b for e in d["entries"] for b in e["bullets"]}
+    assert by_id["E1.b3"]["included"] is False and by_id["E2.b2"]["included"] is False
+    assert by_id["E1.b2"]["included"] and by_id["E1.b2"]["use"] == "original"  # refused rewrite
+    tex = tex_of(client, d["id"])
+    assert "Pipelines CI sur GitLab" not in tex  # left out by the AI
+    assert tex.index("Systematic Trading") < tex.index("Détection de PII")  # the AI's order
+    assert [e["ref"] for e in d["entries"]] == ["E1", "E2", "P2", "P3"]
+
+    # The composer saw the measured heights and the posting. The page had room and unused bullets
+    # could fit, so it was asked once more; it answered the same, which costs no extra compile.
+    assert ai.chat_calls.count(_Composition) == 2
+    prompt = ai.compose_prompts[0]
+    assert "<menu>" in prompt and " pt (" in prompt and "Budget:" in prompt and "RAG" in prompt
+    assert "still free" in ai.compose_prompts[1]
+    assert any("(chosen by the AI, measured, 1 compile)" in n for n in d["notes"])
+    assert d["models"]["roles"]["composer"] == "fake/chat"
+    # requirements, brief, strategy, 4 writers, judge, 2 x composer (the editor and the reviewer
+    # fail in this fake, which costs nothing)
+    assert d["cost_usd"] == pytest.approx(0.002 * 10)
+
+
+@needs_tex
+def test_an_over_budget_answer_is_corrected_with_the_exact_overshoot(cv_env):
+    client, ai = cv_env
+    _crowd_profile_and_plan(client, ai, count=8, free_pt=40)
+    everything = composition(
+        ("E1", [("E1.b1", "tailored")]),
+        ("E2", [(f"E2.b{i}", "original") for i in range(1, 9)]),
+        ("P2", [("P2.b1", "original")]),
+    )
+    fitting = composition(
+        ("E1", [("E1.b1", "tailored")]),
+        ("E2", [(f"E2.b{i}", "short") for i in range(1, 4)]),
+        ("P2", [("P2.b1", "original")]),
+    )
+    ai.compositions = [everything, fitting]
+    d = post(client, f"/jobs/{client.job_id}/cv?force=true").json()
+    assert d["layout"]["fits"] and d["layout"]["pages"] == 1
+    assert ai.chat_calls.count(_Composition) >= 2
+    assert "over by" in ai.compose_prompts[1]  # the second call was told how much
+    assert any("corrected its layout" in n for n in d["notes"])
+    shown = [b for b in d["entries"][1]["bullets"] if b["included"]]
+    assert len(shown) == 3 and all(b["use"] == "short" for b in shown)
+
+
+@needs_tex
+def test_an_unusable_or_failing_composer_falls_back_to_the_solver_without_failing(cv_env):
+    client, ai = cv_env
+    ai.compositions = [composition(("ZZ", [("ZZ.b1", "original")]))]  # never valid
+    d = post(client, f"/jobs/{client.job_id}/cv?force=true").json()
+    assert d["layout"]["fits"]
+    assert any("AI's layout did not fit" in n and "solver chose instead" in n for n in d["notes"])
+    assert any(n.startswith("Layout:") and "chosen by the AI" not in n for n in d["notes"])
+    assert ai.chat_calls.count(_Composition) == 3  # the first answer and two corrections
+
+    from app.ai.eden import AIError
+
+    ai.compositions = [
+        AIError("rate-limit", "Eden AI rate limit reached (retries exhausted).", 429)
+    ]
+    d = post(client, f"/jobs/{client.job_id}/cv?force=true").json()
+    assert d["layout"]["fits"]
+    assert any("AI layout step failed" in n and "rate limit" in n for n in d["notes"])
+
+
+@needs_tex
+def test_each_step_uses_its_own_model_and_the_temperature_setting(cv_env):
+    client, ai = cv_env
+    cfg = client.app.state.cv_config
+    client.app.state.cv_config = cfg.model_copy(
+        update={
+            "default_model": "strong/default",
+            "models": {"judge": "strong/judge", "composer": "strong/compose"},
+            "temperature": 0.2,
+            "ai_timeout_seconds": 99,
+        }
+    )
+    ai.compositions = [GOOD_CHOICE]
+    d = post(client, f"/jobs/{client.job_id}/cv").json()
+    models = {schema: model for schema, model in ai.calls}
+    assert models[JobRequirements] is None  # the matching step keeps the default chat model
+    assert models[_RawBrief] == models[RawStrategy] == models[_Written] == "strong/default"
+    assert models[_RawEdit] == models[_RawReview] == "strong/default"
+    assert models[_RawJudgement] == "strong/judge"
+    assert models[_Composition] == "strong/compose"  # every composer call, repairs included
+    assert {m for s, m in ai.calls if s is _Composition} == {"strong/compose"}
+    for (schema, _), options in zip(ai.calls, ai.options_used, strict=True):
+        if schema is not JobRequirements:
+            assert options == {"temperature": 0.2, "timeout": 99}
+    roles = d["models"]["roles"]
+    assert roles["writer"] == "strong/default" and roles["judge"] == "strong/judge"
+    assert roles["composer"] == "strong/compose" and d["models"]["chat"] == "fake/chat"
+
+
+@needs_tex
+def test_the_ai_layout_step_can_be_switched_off(cv_env):
+    client, ai = cv_env
+    cfg = client.app.state.cv_config
+    client.app.state.cv_config = cfg.model_copy(update={"ai_compose": False})
+    ai.compositions = [GOOD_CHOICE]
+    d = post(client, f"/jobs/{client.job_id}/cv").json()
+    assert d["layout"]["fits"] and ai.chat_calls.count(_Composition) == 0
+    assert "composer" not in d["models"]["roles"]
+
+
+@needs_tex
+def test_the_judge_refuses_a_dropped_qualifier_but_the_prompt_tells_it_omission_is_fine(cv_env):
+    client, ai = cv_env
+    ai.judge_says["Observabilité"] = "drops_qualifier"
+    d = post(client, f"/jobs/{client.job_id}/cv").json()
+    judged = {b["id"]: b for e in d["entries"] for b in e["bullets"]}["E1.b3"]
+    assert judged["verification"] == "rejected" and "drops qualifier" in judged["problems"][0]
+    from app.cv.plan import _JUDGE_SYSTEM
+
+    assert "omission is not a claim" in _JUDGE_SYSTEM and "drops_qualifier" in _JUDGE_SYSTEM
+    judge_prompt = next(p for p in ai.prompts if "verify CV bullets" in p)
+    assert "Never refuse a bullet for what it leaves out" in judge_prompt
+
+
+def test_writers_are_asked_to_tailor_in_the_house_style_not_to_cut(cv_env):
+    client, ai = cv_env
+    post(client, f"/jobs/{client.job_id}/cv")  # no LaTeX needed to read the prompts
+    writer = next(p for p in ai.prompts if "You write the bullets of ONE entry" in p)
+    writer = " ".join(writer.split())  # the prompt wraps lines
+    assert (
+        "SAME first word" in writer and "action noun" in writer and "current CV wording" in writer
+    )
+    assert "Keep every figure, tool, name and qualifier" in writer
+    assert "shorten by dropping details" not in writer

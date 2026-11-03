@@ -1,0 +1,166 @@
+"""What a tailored CV changed against its master, from the stored draft. Read-only, no AI.
+
+    uv run python -m app.cvreport                 # the newest draft
+    uv run python -m app.cvreport --job 8         # the newest draft of job 8
+    uv run python -m app.cvreport --draft 5 --all # every bullet, not only the changed ones
+
+It opens the database read-only, so it is safe to run next to the server. It answers the questions
+that matter when judging a tailoring: how much really changed (and how much is only shorter), how
+many rewrites were refused and why, which asks of the posting the CV words now and the master did
+not, what the profile cannot answer, and what the reviewer found.
+"""
+
+import argparse
+import difflib
+import json
+import sqlite3
+import sys
+
+from app.config import settings
+
+
+def _similarity(a: str, b: str) -> int:
+    return round(100 * difflib.SequenceMatcher(None, a, b).ratio())
+
+
+def _count(items, **attrs) -> int:
+    return sum(all(getattr(i, k) == v for k, v in attrs.items()) for i in items)
+
+
+def build_report(job: dict, rec: dict, state: dict, show_all: bool = False) -> str:
+    out: list[str] = []
+    add = out.append
+    layout = state["layout"]
+    add(
+        f"Draft {rec['id']} · job {job['id']} “{job['title']}” · {job['company'] or '-'} · "
+        f"profile v{rec['profile_version']} · {rec['language']} · "
+        f"${rec['cost_usd'] or 0:.3f} · {rec['created_at'][:16]}"
+    )
+    add(
+        f"Layout: {layout['pages']}/{layout['master_pages']} page(s), "
+        f"{'fits' if layout['fits'] else 'DOES NOT FIT'}, free {layout['free_pt'] or 0:.1f} pt "
+        f"(master {layout['master_free_pt'] or 0:.1f}), overfull {layout['overfull']} "
+        f"(master {layout['master_overfull']})"
+    )
+    roles = state["models"].get("roles") or {}
+    if roles:
+        add("Models: " + ", ".join(f"{r}={m}" for r, m in roles.items()))
+
+    bullets = [b for e in state["entries"] for b in e["bullets"]]
+    shown = [b for e in state["entries"] if e["included"] for b in e["bullets"] if b["included"]]
+
+    class _B:  # attribute access over the stored dicts
+        def __init__(self, d):
+            self.__dict__.update(d)
+
+    shown_b = [_B(b) for b in shown]
+    add(
+        f"Bullets: {len(shown)} shown of {len(bullets)} candidates · "
+        f"verified {_count(shown_b, verification='verified')} · "
+        f"unchanged {_count(shown_b, verification='unchanged')} · "
+        f"refused {_count([_B(b) for b in bullets], verification='rejected')} · "
+        f"wording used: tailored {_count(shown_b, use='tailored')}, "
+        f"one-line {_count(shown_b, use='short')}, original {_count(shown_b, use='original')}"
+    )
+
+    for name in ("summary", "skills"):
+        sec = state.get(name)
+        if sec:
+            offered = [u for u in ("tailored", "short") if sec.get(u)]
+            add(
+                f"{name.capitalize()}: using {sec['use']} ({sec['verification']}); "
+                f"offered: {', '.join(offered) or 'only the master’s'}"
+                + (
+                    f"; declared-only skills: {', '.join(sec['declared_only'])}"
+                    if sec.get("declared_only")
+                    else ""
+                )
+            )
+
+    ats = state.get("ats")
+    if ats:
+        add(
+            f"ATS, posting keywords worded on the CV: must {ats['must_in_cv']}/{ats['must_total']} "
+            f"(master {ats['must_in_master']}), should {ats['should_in_cv']}/{ats['should_total']} "
+            f"(master {ats['should_in_master']})"
+        )
+        gained = [i["term"] for i in ats["items"] if i["in_cv"] and not i["in_master"]]
+        lost = [i["term"] for i in ats["items"] if i["in_master"] and not i["in_cv"]]
+        missing = [
+            i["term"]
+            for i in ats["items"]
+            if not i["in_cv"] and i["importance"] != "nice" and i["level"] != "none"
+        ]
+        add(f"  gained: {', '.join(gained) or '-'} | lost: {', '.join(lost) or '-'}")
+        add(f"  provable by the profile but not worded: {', '.join(missing) or '-'}")
+    strategy = state.get("strategy")
+    if strategy:
+        add(f"Strategy ({strategy['source']}): {strategy['angle'] or '-'}")
+        for g in strategy["gaps"]:
+            add(f"  gap [{g['importance']}] {g['term']}: {g['note']}")
+    review = state.get("review")
+    if review:
+        s = review["scores"]
+        add(f"Review: relevance {s['relevance']} · proof {s['proof']} · clarity {s['clarity']}")
+        add(f"  {review['summary']}")
+        for i in review["issues"]:
+            fixed = " (fixed)" if i["fixed"] else ""
+            add(f"  - {i['kind']} @ {i['target_id']}{fixed}: {i['instruction']}")
+    for n in state["notes"]:
+        add(f"note: {n}")
+
+    add("")
+    for e in state["entries"]:
+        add(f"## {e['ref']} {e['title']}" + ("" if e["included"] else "  [left out]"))
+        for b in e["bullets"]:
+            text = {"tailored": b["tailored"], "short": b["short"]}.get(b["use"]) or b["original"]
+            mark = "x" if b["included"] and e["included"] else " "
+            changed = text != b["original"]
+            if not (show_all or changed or b["verification"] == "rejected"):
+                continue
+            add(f"  [{mark}] {b['id']} {b['use']} · {b['verification']} · priority {b['priority']}")
+            if changed:
+                source = "master " if b["original_latex"] is not None else "profile"
+                add(f"      {source}: {b['original']}")
+                add(f"      now    : {text}   ({_similarity(b['original'], text)}% alike)")
+            elif show_all:
+                add(f"      {text}")
+            for p in b["problems"]:
+                add(f"      refused: {p}")
+    return "\n".join(out)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="app.cvreport", description=__doc__.split("\n")[0])
+    ap.add_argument("--draft", type=int, help="draft id (default: the newest)")
+    ap.add_argument("--job", type=int, help="the newest draft of this job")
+    ap.add_argument("--all", action="store_true", help="show unchanged bullets too")
+    args = ap.parse_args(argv)
+
+    path = settings.db_path
+    if not path.is_file():
+        print(f"No database at {path}", file=sys.stderr)
+        return 1
+    db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    if args.draft:
+        row = db.execute("select * from cv_drafts where id = ?", (args.draft,)).fetchone()
+    elif args.job:
+        row = db.execute(
+            "select * from cv_drafts where job_id = ? order by id desc limit 1", (args.job,)
+        ).fetchone()
+    else:
+        row = db.execute("select * from cv_drafts order by id desc limit 1").fetchone()
+    if row is None:
+        print("No such draft.", file=sys.stderr)
+        return 1
+    job = db.execute(
+        "select id, title, company from jobs where id = ?", (row["job_id"],)
+    ).fetchone()
+    job = dict(job) if job else {"id": row["job_id"], "title": "(deleted job)", "company": None}
+    print(build_report(job, dict(row), json.loads(row["state"]), args.all))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

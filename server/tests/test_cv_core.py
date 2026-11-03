@@ -462,13 +462,13 @@ def test_a_short_version_is_checked_like_the_rewrite_and_dropped_when_pointless(
                     "bullets": [
                         {
                             "text": "Architecture RAG agentique avec tool calling vers Jira et Teams.",
-                            "short": "RAG agentique avec tool calling vers Jira.",
+                            "short": "Architecture RAG agentique avec tool calling vers Jira.",
                             "sources": ["E1.1"],
                             "priority": 5,
                         },
                         {
                             "text": "Système d'agents pilotant la plateforme en langage naturel.",
-                            "short": "Agents pilotant la plateforme, 40 % plus rapide.",  # invented
+                            "short": "Système d'agents pilotant la plateforme, 40 % plus rapide.",  # invented
                             "sources": ["E1.2"],
                             "priority": 4,
                         },
@@ -487,7 +487,7 @@ def test_a_short_version_is_checked_like_the_rewrite_and_dropped_when_pointless(
     entries, _ = build_entries(pool, plan, 5)
     ok, bad, longer = entries[0].bullets
     assert (ok.short, ok.short_verification, ok.short_problems) == (
-        "RAG agentique avec tool calling vers Jira.",
+        "Architecture RAG agentique avec tool calling vers Jira.",
         "verified",
         [],
     )

@@ -315,6 +315,63 @@ export interface components {
             /** Embedding Model */
             embedding_model?: string | null;
         };
+        /** AtsItem */
+        AtsItem: {
+            /** Id */
+            id: string;
+            /** Term */
+            term: string;
+            /** Importance */
+            importance: string;
+            /** Level */
+            level: string;
+            /** In Master */
+            in_master: boolean;
+            /** In Cv */
+            in_cv: boolean;
+            /** Where */
+            where: string[];
+        };
+        /**
+         * AtsReport
+         * @description Which of the posting's asks the CV words, before (master) and after (tailored).
+         */
+        AtsReport: {
+            /** Items */
+            items: components["schemas"]["AtsItem"][];
+            /** Must Total */
+            must_total: number;
+            /** Must In Master */
+            must_in_master: number;
+            /** Must In Cv */
+            must_in_cv: number;
+            /** Should Total */
+            should_total: number;
+            /** Should In Master */
+            should_in_master: number;
+            /** Should In Cv */
+            should_in_cv: number;
+        };
+        /**
+         * BriefOut
+         * @description What the AI understood of the posting, with the evidence the profile has for each ask.
+         */
+        BriefOut: {
+            /** Role Title */
+            role_title: string;
+            /** Seniority */
+            seniority: string;
+            /** Language */
+            language: string;
+            /** Requirements */
+            requirements: components["schemas"]["RequirementOut"][];
+            /** Duties */
+            duties: string[];
+            /** Proof Expected */
+            proof_expected: string[];
+            /** Tone */
+            tone: string;
+        };
         /** BulletEdit */
         BulletEdit: {
             /** Id */
@@ -463,6 +520,12 @@ export interface components {
              * @default false
              */
             stale: boolean;
+            summary: components["schemas"]["CvSummary"] | null;
+            skills: components["schemas"]["CvSkills"] | null;
+            brief: components["schemas"]["BriefOut"] | null;
+            strategy: components["schemas"]["StrategyOut"] | null;
+            ats: components["schemas"]["AtsReport"] | null;
+            review: components["schemas"]["ReviewOut"] | null;
         };
         /** CvEdits */
         CvEdits: {
@@ -471,6 +534,8 @@ export interface components {
              * @default []
              */
             entries: components["schemas"]["EntryEdit"][];
+            summary?: components["schemas"]["SectionEdit"] | null;
+            skills?: components["schemas"]["SectionEdit"] | null;
         };
         /** CvEntry */
         CvEntry: {
@@ -521,6 +586,81 @@ export interface components {
             master_overfull: number;
             /** Warnings */
             warnings: string[];
+        };
+        /**
+         * CvSkills
+         * @description The Skills block, column by column (the master's three `\cvskillcat`).
+         */
+        CvSkills: {
+            /** Original */
+            original: components["schemas"]["SkillColumn"][];
+            /** Tailored */
+            tailored: components["schemas"]["SkillColumn"][] | null;
+            /** Short */
+            short: components["schemas"]["SkillColumn"][] | null;
+            /**
+             * Use
+             * @enum {string}
+             */
+            use: "tailored" | "short" | "original";
+            /**
+             * Verification
+             * @enum {string}
+             */
+            verification: "unchanged" | "verified" | "rejected";
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+            /** Short Verification */
+            short_verification: ("unchanged" | "verified" | "rejected") | null;
+            /**
+             * Dropped
+             * @default []
+             */
+            dropped: string[];
+            /**
+             * Declared Only
+             * @default []
+             */
+            declared_only: string[];
+        };
+        /**
+         * CvSummary
+         * @description The Profil paragraph: the master's own, a tailored one, and a shorter one for tight pages.
+         */
+        CvSummary: {
+            /** Original */
+            original: string;
+            /** Tailored */
+            tailored: string | null;
+            /** Short */
+            short: string | null;
+            /**
+             * Use
+             * @enum {string}
+             */
+            use: "tailored" | "short" | "original";
+            /**
+             * Verification
+             * @enum {string}
+             */
+            verification: "unchanged" | "verified" | "rejected";
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+            /** Judge */
+            judge: string | null;
+            /** Short Verification */
+            short_verification: ("unchanged" | "verified" | "rejected") | null;
+            /**
+             * Short Problems
+             * @default []
+             */
+            short_problems: string[];
         };
         /** Dimension */
         Dimension: {
@@ -1003,11 +1143,20 @@ export interface components {
             chat: string;
             /** Embedding */
             embedding: string;
+            /** Roles */
+            roles: {
+                [key: string]: string;
+            };
         };
         /** PingOut */
         PingOut: {
             chat: components["schemas"]["PingPart"];
             embedding: components["schemas"]["PingPart"];
+            /**
+             * Cv
+             * @default []
+             */
+            cv: components["schemas"]["PingPart"][];
         };
         /** PingPart */
         PingPart: {
@@ -1025,6 +1174,8 @@ export interface components {
             source?: string | null;
             /** Hint */
             hint?: string | null;
+            /** Role */
+            role?: string | null;
         };
         /** Point */
         Point: {
@@ -1160,6 +1311,49 @@ export interface components {
             /** Skills */
             skills?: string[];
         };
+        /** RequirementOut */
+        RequirementOut: {
+            /** Id */
+            id: string;
+            /** Term */
+            term: string;
+            /** Kind */
+            kind: string;
+            /** Importance */
+            importance: string;
+            /** Quote */
+            quote: string;
+            /** Level */
+            level: string;
+        };
+        /** ReviewIssue */
+        ReviewIssue: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "missing_proof" | "weak_verb" | "redundant" | "inconsistent_style" | "irrelevant" | "order";
+            /** Target Id */
+            target_id: string;
+            /** Instruction */
+            instruction: string;
+            /**
+             * Fixed
+             * @default false
+             */
+            fixed: boolean;
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /** Summary */
+            summary: string;
+            /** Scores */
+            scores: {
+                [key: string]: number;
+            };
+            /** Issues */
+            issues: components["schemas"]["ReviewIssue"][];
+        };
         /** Rubric */
         Rubric: {
             /** Fit */
@@ -1176,6 +1370,14 @@ export interface components {
             red_flags: string[];
             /** Dropped Ungrounded */
             dropped_ungrounded: number;
+        };
+        /** SectionEdit */
+        SectionEdit: {
+            /**
+             * Use
+             * @enum {string}
+             */
+            use: "tailored" | "short" | "original";
         };
         /**
          * Similarity
@@ -1195,6 +1397,13 @@ export interface components {
             bounds_high: number;
             /** Saturated */
             saturated: ("low" | "high") | null;
+        };
+        /** SkillColumn */
+        SkillColumn: {
+            /** Label */
+            label: string;
+            /** Items */
+            items: string[];
         };
         /** SkillGroup */
         SkillGroup: {
@@ -1221,6 +1430,40 @@ export interface components {
             evidence_ids: string[];
             /** Snippet */
             snippet: string | null;
+        };
+        /** StrategyGap */
+        StrategyGap: {
+            /** Requirement Id */
+            requirement_id: string;
+            /** Term */
+            term: string;
+            /** Importance */
+            importance: string;
+            /** Note */
+            note: string;
+        };
+        /** StrategyOut */
+        StrategyOut: {
+            /** Angle */
+            angle: string;
+            /** Themes */
+            themes: components["schemas"]["StrategyTheme"][];
+            /** Gaps */
+            gaps: components["schemas"]["StrategyGap"][];
+            /** Summary Points */
+            summary_points: string[];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "master";
+        };
+        /** StrategyTheme */
+        StrategyTheme: {
+            /** Name */
+            name: string;
+            /** Requirement Ids */
+            requirement_ids: string[];
         };
         /** TopItem */
         TopItem: {

@@ -952,6 +952,152 @@
         ],
         "title": "AIStatus"
       },
+      "AtsItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "importance": {
+            "type": "string",
+            "title": "Importance"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "in_master": {
+            "type": "boolean",
+            "title": "In Master"
+          },
+          "in_cv": {
+            "type": "boolean",
+            "title": "In Cv"
+          },
+          "where": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Where"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "term",
+          "importance",
+          "level",
+          "in_master",
+          "in_cv",
+          "where"
+        ],
+        "title": "AtsItem"
+      },
+      "AtsReport": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AtsItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "must_total": {
+            "type": "integer",
+            "title": "Must Total"
+          },
+          "must_in_master": {
+            "type": "integer",
+            "title": "Must In Master"
+          },
+          "must_in_cv": {
+            "type": "integer",
+            "title": "Must In Cv"
+          },
+          "should_total": {
+            "type": "integer",
+            "title": "Should Total"
+          },
+          "should_in_master": {
+            "type": "integer",
+            "title": "Should In Master"
+          },
+          "should_in_cv": {
+            "type": "integer",
+            "title": "Should In Cv"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "must_total",
+          "must_in_master",
+          "must_in_cv",
+          "should_total",
+          "should_in_master",
+          "should_in_cv"
+        ],
+        "title": "AtsReport",
+        "description": "Which of the posting's asks the CV words, before (master) and after (tailored)."
+      },
+      "BriefOut": {
+        "properties": {
+          "role_title": {
+            "type": "string",
+            "title": "Role Title"
+          },
+          "seniority": {
+            "type": "string",
+            "title": "Seniority"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementOut"
+            },
+            "type": "array",
+            "title": "Requirements"
+          },
+          "duties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Duties"
+          },
+          "proof_expected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Proof Expected"
+          },
+          "tone": {
+            "type": "string",
+            "title": "Tone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role_title",
+          "seniority",
+          "language",
+          "requirements",
+          "duties",
+          "proof_expected",
+          "tone"
+        ],
+        "title": "BriefOut",
+        "description": "What the AI understood of the posting, with the evidence the profile has for each ask."
+      },
       "BulletEdit": {
         "properties": {
           "id": {
@@ -1356,6 +1502,66 @@
             "type": "boolean",
             "title": "Stale",
             "default": false
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CvSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CvSkills"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "brief": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AtsReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1371,7 +1577,13 @@
           "cost_usd",
           "created_at",
           "updated_at",
-          "stale"
+          "stale",
+          "summary",
+          "skills",
+          "brief",
+          "strategy",
+          "ats",
+          "review"
         ],
         "title": "CvDraft"
       },
@@ -1384,6 +1596,26 @@
             "type": "array",
             "title": "Entries",
             "default": []
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SectionEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SectionEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1544,6 +1776,222 @@
         ],
         "title": "CvLayout",
         "description": "Whether the CV still looks like the master: same page count, nothing sticking out."
+      },
+      "CvSkills": {
+        "properties": {
+          "original": {
+            "items": {
+              "$ref": "#/components/schemas/SkillColumn"
+            },
+            "type": "array",
+            "title": "Original"
+          },
+          "tailored": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SkillColumn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tailored"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SkillColumn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "short",
+              "original"
+            ],
+            "title": "Use"
+          },
+          "verification": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "verified",
+              "rejected"
+            ],
+            "title": "Verification"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          },
+          "short_verification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unchanged",
+                  "verified",
+                  "rejected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Verification"
+          },
+          "dropped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dropped",
+            "default": []
+          },
+          "declared_only": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Declared Only",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "original",
+          "tailored",
+          "short",
+          "use",
+          "verification",
+          "problems",
+          "short_verification",
+          "dropped",
+          "declared_only"
+        ],
+        "title": "CvSkills",
+        "description": "The Skills block, column by column (the master's three `\\cvskillcat`)."
+      },
+      "CvSummary": {
+        "properties": {
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "tailored": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tailored"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "short",
+              "original"
+            ],
+            "title": "Use"
+          },
+          "verification": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "verified",
+              "rejected"
+            ],
+            "title": "Verification"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge"
+          },
+          "short_verification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unchanged",
+                  "verified",
+                  "rejected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Verification"
+          },
+          "short_problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Short Problems",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "original",
+          "tailored",
+          "short",
+          "use",
+          "verification",
+          "problems",
+          "judge",
+          "short_verification",
+          "short_problems"
+        ],
+        "title": "CvSummary",
+        "description": "The Profil paragraph: the master's own, a tailored one, and a shorter one for tight pages."
       },
       "Dimension": {
         "properties": {
@@ -3022,12 +3470,20 @@
           "embedding": {
             "type": "string",
             "title": "Embedding"
+          },
+          "roles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Roles"
           }
         },
         "type": "object",
         "required": [
           "chat",
-          "embedding"
+          "embedding",
+          "roles"
         ],
         "title": "Models"
       },
@@ -3038,6 +3494,14 @@
           },
           "embedding": {
             "$ref": "#/components/schemas/PingPart"
+          },
+          "cv": {
+            "items": {
+              "$ref": "#/components/schemas/PingPart"
+            },
+            "type": "array",
+            "title": "Cv",
+            "default": []
           }
         },
         "type": "object",
@@ -3104,6 +3568,17 @@
               }
             ],
             "title": "Hint"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
           }
         },
         "type": "object",
@@ -3476,6 +3951,110 @@
         ],
         "title": "Project"
       },
+      "RequirementOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "importance": {
+            "type": "string",
+            "title": "Importance"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "term",
+          "kind",
+          "importance",
+          "quote",
+          "level"
+        ],
+        "title": "RequirementOut"
+      },
+      "ReviewIssue": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "missing_proof",
+              "weak_verb",
+              "redundant",
+              "inconsistent_style",
+              "irrelevant",
+              "order"
+            ],
+            "title": "Kind"
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "instruction": {
+            "type": "string",
+            "title": "Instruction"
+          },
+          "fixed": {
+            "type": "boolean",
+            "title": "Fixed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "target_id",
+          "instruction",
+          "fixed"
+        ],
+        "title": "ReviewIssue"
+      },
+      "ReviewOut": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "scores": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Scores"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "scores",
+          "issues"
+        ],
+        "title": "ReviewOut"
+      },
       "Rubric": {
         "properties": {
           "fit": {
@@ -3530,6 +4109,24 @@
           "dropped_ungrounded"
         ],
         "title": "Rubric"
+      },
+      "SectionEdit": {
+        "properties": {
+          "use": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "short",
+              "original"
+            ],
+            "title": "Use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "use"
+        ],
+        "title": "SectionEdit"
       },
       "Similarity": {
         "properties": {
@@ -3597,6 +4194,27 @@
         ],
         "title": "Similarity",
         "description": "Semantic relevance: how close the posting is to your CV's wording and topics. This is not a\nmatch percentage: a high value only says the CV talks about the same things."
+      },
+      "SkillColumn": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "items"
+        ],
+        "title": "SkillColumn"
       },
       "SkillGroup": {
         "properties": {
@@ -3669,6 +4287,101 @@
           "snippet"
         ],
         "title": "SkillHit"
+      },
+      "StrategyGap": {
+        "properties": {
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "importance": {
+            "type": "string",
+            "title": "Importance"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement_id",
+          "term",
+          "importance",
+          "note"
+        ],
+        "title": "StrategyGap"
+      },
+      "StrategyOut": {
+        "properties": {
+          "angle": {
+            "type": "string",
+            "title": "Angle"
+          },
+          "themes": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyTheme"
+            },
+            "type": "array",
+            "title": "Themes"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyGap"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "summary_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Summary Points"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "master"
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "angle",
+          "themes",
+          "gaps",
+          "summary_points",
+          "source"
+        ],
+        "title": "StrategyOut"
+      },
+      "StrategyTheme": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "requirement_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requirement Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "requirement_ids"
+        ],
+        "title": "StrategyTheme"
       },
       "TopItem": {
         "properties": {

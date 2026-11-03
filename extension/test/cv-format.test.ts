@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import type { CvDraft } from '../src/api/protocol';
 import {
+  atsLine,
+  atsState,
   availableUses,
   cvFileName,
   emptyPending,
   layoutText,
   pendingCount,
+  sectionUses,
   shownText,
+  skillsLines,
+  summaryText,
   toEdits,
   wordDiff,
 } from '../entrypoints/sidepanel/cv-format';
+
+type Summary = NonNullable<CvDraft['summary']>;
+type Skills = NonNullable<CvDraft['skills']>;
+type Ats = NonNullable<CvDraft['ats']>;
 
 describe('wordDiff', () => {
   it('marks kept, removed and added words', () => {
@@ -99,5 +109,96 @@ describe('wordings of a bullet', () => {
     expect(availableUses({ ...bullet, verification: 'unchanged', short: null, short_verification: null })).toEqual([
       'original',
     ]);
+  });
+});
+
+describe('the Profil and the Skills block', () => {
+  const summary: Summary = {
+    original: 'Profil d origine.',
+    tailored: 'Profil adapté.',
+    short: 'Profil court.',
+    use: 'tailored',
+    verification: 'verified',
+    problems: [],
+    judge: null,
+    short_verification: 'verified',
+    short_problems: [],
+  };
+  const skills: Skills = {
+    original: [{ label: 'Langages', items: ['Python', 'SQL'] }],
+    tailored: [{ label: 'Langages & outils', items: ['Python', 'Rust'] }],
+    short: null,
+    use: 'original',
+    verification: 'verified',
+    problems: [],
+    short_verification: null,
+    dropped: [],
+    declared_only: [],
+  };
+
+  it('offers only the wordings that passed the checks', () => {
+    expect(sectionUses(summary)).toEqual(['original', 'tailored', 'short']);
+    expect(sectionUses({ ...summary, verification: 'rejected' })).toEqual(['original', 'short']);
+    expect(sectionUses({ ...summary, short_verification: 'rejected' })).toEqual(['original', 'tailored']);
+    expect(sectionUses(skills)).toEqual(['original', 'tailored']);
+    expect(sectionUses({ ...skills, tailored: null })).toEqual(['original']);
+  });
+
+  it('shows the text of the chosen wording, falling back to the master’s', () => {
+    expect(summaryText(summary, 'tailored')).toBe('Profil adapté.');
+    expect(summaryText(summary, 'short')).toBe('Profil court.');
+    expect(summaryText(summary, 'original')).toBe('Profil d origine.');
+    expect(summaryText({ ...summary, short: null }, 'short')).toBe('Profil d origine.');
+    expect(skillsLines(skills, 'tailored')).toEqual(['Langages & outils: Python, Rust']);
+    expect(skillsLines(skills, 'short')).toEqual(['Langages: Python, SQL']);
+  });
+
+  it('puts the section wordings in the edits, next to the entries', () => {
+    const p = emptyPending();
+    p.summary = 'original';
+    p.skills = 'short';
+    p.bullets['E1.b1'] = { entry: 'exp-cdd', use: 'short' };
+    expect(pendingCount(p)).toBe(3);
+    expect(toEdits(p)).toEqual({
+      entries: [{ id: 'exp-cdd', bullets: [{ id: 'E1.b1', use: 'short' }] }],
+      summary: { use: 'original' },
+      skills: { use: 'short' },
+    });
+    expect(toEdits(emptyPending())).toEqual({ entries: [] });
+  });
+});
+
+describe('ATS coverage', () => {
+  const item = (over: Partial<Ats['items'][number]>): Ats['items'][number] => ({
+    id: 'R1',
+    term: 'RAG',
+    importance: 'must',
+    level: 'demonstrated',
+    in_master: false,
+    in_cv: false,
+    where: [],
+    ...over,
+  });
+  const ats = (over: Partial<Ats>): Ats => ({
+    items: [],
+    must_total: 4,
+    must_in_master: 2,
+    must_in_cv: 3,
+    should_total: 0,
+    should_in_master: 0,
+    should_in_cv: 0,
+    ...over,
+  });
+
+  it('says how many must-have keywords the CV words, against the master', () => {
+    expect(atsLine(ats({}))).toBe('Must-have keywords worded on the CV: 3/4 (your master: 2/4)');
+    expect(atsLine(ats({ must_total: 0 }))).toBe('The posting names no keyword to look for.');
+  });
+
+  it('tells a keyword that is worded, one the profile could back, and one it cannot', () => {
+    expect(atsState(item({ in_cv: true, where: ['skills'] }))).toBe('covered');
+    expect(atsState(item({ in_cv: false, level: 'listed' }))).toBe('missing');
+    expect(atsState(item({ in_cv: false, level: 'declared' }))).toBe('missing');
+    expect(atsState(item({ in_cv: false, level: 'none' }))).toBe('gap');
   });
 });

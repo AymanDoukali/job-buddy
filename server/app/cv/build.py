@@ -16,15 +16,17 @@ from app.cv.compiler import Build
 from app.cv.latex import (
     MasterCv,
     escape,
-    parse_master,
     render_experience,
+    render_profile,
     render_project,
-    replace_run,
+    render_skillcat,
+    replace_spans,
+    run_span,
     split_items,
     stack_line,
     unescape,
 )
-from app.cv.schemas import CvBullet, CvEntry
+from app.cv.schemas import CvBullet, CvEntry, CvSkills, CvSummary, Sections
 
 # Characters per line of a bullet in the master's layout (measured on the master itself) and the
 # lines a header takes. Estimates only, to avoid wasting compiles: the compile decides.
@@ -51,9 +53,49 @@ def _included(entry: CvEntry) -> list[CvBullet]:
     return [b for b in entry.bullets if b.included]
 
 
-def render_cv(master: MasterCv, entries: list[CvEntry]) -> str:
-    """The master with its experience and project entries replaced by the tailored ones."""
+def summary_latex(s: CvSummary, use: str) -> str:
+    return render_profile(s.text_for(use))
+
+
+def skills_latex(master: MasterCv, k: CvSkills, use: str, index: int) -> str:
+    """Column `index` of the skills block in one wording; the master's own text when unchanged."""
+    call = master.skillcats[index]
+    columns = k.columns_for(use)
+    if use == "original" or index >= len(columns):
+        return master.source[call.start : call.end]
+    return render_skillcat(columns[index].label, columns[index].items)
+
+
+def section_spans(
+    master: MasterCv,
+    sections: Sections | None,
+    summary_use: str | None = None,
+    skills_use: str | None = None,
+) -> list[tuple[int, int, str]]:
+    """The (start, end, new text) of the Profil and Skills when they are not the master's own."""
+    spans: list[tuple[int, int, str]] = []
+    if sections is None:
+        return spans
+    s, k = sections.summary, sections.skills
+    if s is not None and master.profile is not None:
+        use = summary_use or s.use
+        if use != "original" and s.text_for(use) != s.original:
+            spans.append((master.profile.start, master.profile.end, summary_latex(s, use)))
+    if k is not None and master.skillcats:
+        use = skills_use or k.use
+        if use != "original":
+            for i, call in enumerate(master.skillcats):
+                spans.append((call.start, call.end, skills_latex(master, k, use, i)))
+    return spans
+
+
+def render_cv(master: MasterCv, entries: list[CvEntry], sections: Sections | None = None) -> str:
+    """The master with its experiences, projects, Profil and Skills replaced by the tailored ones.
+
+    Every replacement is a span of the master's own source, applied together, so whatever lies
+    between them (preamble, header, education, languages, the gaps) stays byte-identical."""
     src = master.source
+    spans: list[tuple[int, int, str]] = []
 
     exp_blocks: list[str] = []
     for i, call in enumerate(master.experiences):
@@ -63,7 +105,8 @@ def render_cv(master: MasterCv, entries: list[CvEntry]) -> str:
             exp_blocks.append(src[call.start : call.end])  # unchanged: the master's own text
         else:
             exp_blocks.append(render_experience(call.args[:4], items))
-    mid = replace_run(src, master.experiences, exp_blocks)
+    if master.experiences:
+        spans.append(run_span(src, master.experiences, exp_blocks))
 
     proj_blocks: list[str] = []
     for e in entries:
@@ -81,9 +124,10 @@ def render_cv(master: MasterCv, entries: list[CvEntry]) -> str:
                 proj_blocks.append(render_project(call.args[0], stack, items))
         else:
             proj_blocks.append(render_project(escape(e.title), stack_line(e.stack), items))
-    if not proj_blocks:  # nothing chosen: leave the master's projects as they are
-        return mid
-    return replace_run(mid, parse_master(mid).projects, proj_blocks)
+    if proj_blocks and master.projects:  # nothing chosen: leave the master's projects as they are
+        spans.append(run_span(src, master.projects, proj_blocks))
+    spans.extend(section_spans(master, sections))
+    return replace_spans(src, spans)
 
 
 # -- space estimates ----------

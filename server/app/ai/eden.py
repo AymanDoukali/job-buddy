@@ -198,13 +198,22 @@ class EdenClient:
         *,
         model: str | None = None,
         retries: int = 2,
+        temperature: float | None = 0.0,
+        timeout: float | None = None,
     ) -> tuple[T, ChatResult]:
         """Structured output validated against `schema`; Instructor re-asks up to `retries` times.
 
         Transport problems (bad key, rate limit...) raise the usual AIError kinds; `bad-response`
-        means the model never produced output that validates.
+        means the model never produced output that validates. `temperature=None` leaves the
+        parameter out (some models only accept their default); `timeout` overrides the client's
+        for this call (strong models can be slow).
         """
         model = model or self.cfg.chat_model
+        options: dict[str, float] = {}
+        if temperature is not None:
+            options["temperature"] = temperature
+        if timeout is not None:
+            options["timeout"] = timeout
         started = time.monotonic()
         try:
             parsed, completion = self._structured.chat.completions.create_with_completion(
@@ -212,7 +221,7 @@ class EdenClient:
                 messages=messages,
                 response_model=schema,
                 max_retries=retries,
-                temperature=0.0,
+                **options,
             )
         except (openai.OpenAIError, InstructorError) as e:
             raise _to_ai_error(e) from e

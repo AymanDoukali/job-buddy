@@ -29,3 +29,22 @@ cv:
   # xelatex: C:/texlive/2026/bin/windows/xelatex.exe   # only if it is not on PATH
   timeout_seconds: 90
   max_projects: 5
+
+  # The AI steps of tailoring, in pipeline order. A step without a model of its own uses
+  # default_model, and without that ai.chat_model. Check them with "Test AI connection" in the
+  # panel before tailoring: it makes a tiny structured call per distinct model.
+  #   brief       reads the posting (asks with quotes, duties, proof expected, tone)
+  #   strategist  decides the angle and which facts, projects and skills to put forward
+  #   writer      writes the bullets of each experience and project (one call per entry)
+  #   editor      writes the Profil summary and the Skills block
+  #   judge       checks each rewrite for faithfulness (omitting a detail is fine; adding is not)
+  #   composer    chooses bullets, wordings and projects from the measured menu so the CV fits
+  #   reviewer    reads the finished CV like a recruiter and an ATS; one repair round follows
+  default_model: azure/gpt-6.1-sol@eu
+  models: {}                # e.g. {brief: azure/gpt-4o-mini} to give one step a lighter model
+  writer_parallelism: 4     # writer calls at once (one per experience or project)
+  # temperature: 0.0        # left out = not sent (reasoning-class models only accept their default)
+  ai_timeout_seconds: 180   # per call: strong models are slower than gpt-4o-mini
+  max_repair_rounds: 2      # times the composer may correct itself after a real measurement
+  ai_compose: true          # false = the knapsack solver chooses alone (no composer call)
+  review: true              # false = no reviewer call and no repair round

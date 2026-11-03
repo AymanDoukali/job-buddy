@@ -28,6 +28,10 @@ export function AiConnection() {
   const rows: [string, string | null | undefined, PingOut['chat'] | undefined][] = [
     ['Chat', status.chat_model, ping?.chat],
     ['Embeddings', status.embedding_model, ping?.embedding],
+    // CV tailoring models (set in config.yaml) appear once the test has run; one row per model.
+    ...(ping?.cv ?? []).map(
+      (p): [string, string, PingOut['chat']] => [`CV ${p.role ?? 'model'}`, p.model, p],
+    ),
   ];
 
   return (
@@ -52,7 +56,9 @@ export function AiConnection() {
       <Button size="sm" busy={busy} disabled={!status.configured} onClick={test} className="self-start">
         {busy ? 'Testing…' : 'Test AI connection'}
       </Button>
-      <p className="hint">Sends one word to each model; no personal data.</p>
+      <p className="hint">
+        Sends one word to each model (including the CV tailoring models from config.yaml); no personal data.
+      </p>
       {rows.map(
         ([label, , result]) =>
           result &&

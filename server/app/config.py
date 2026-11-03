@@ -39,6 +39,9 @@ class MatchConfig(BaseModel):
         return self
 
 
+CV_ROLES = ("brief", "strategist", "writer", "editor", "judge", "composer", "reviewer")
+
+
 class CvConfig(BaseModel):
     """CV tailoring (config.yaml, section `cv`)."""
 
@@ -51,6 +54,42 @@ class CvConfig(BaseModel):
     timeout_seconds: float = Field(default=90, ge=10, le=600)
     max_projects: int = Field(default=5, ge=1, le=8)
     max_compiles: int = Field(default=12, ge=2, le=30)  # safety bound for the fit loop
+
+    # Models of the AI steps (provider/model, as in `ai.chat_model`). A role without a model uses
+    # `default_model`, and without that `ai.chat_model`. Roles, in pipeline order:
+    #   brief       reads the posting (requirements with quotes, duties, proof expected, tone)
+    #   strategist  decides the angle and which facts, projects and skills to put forward
+    #   writer      writes the bullets of one experience or project (one call per entry)
+    #   editor      writes the Profil summary and the Skills block
+    #   judge       checks each rewrite for faithfulness
+    #   composer    chooses bullets, wordings and projects within the measured layout
+    #   reviewer    reads the finished CV like a recruiter and an ATS
+    default_model: str | None = None
+    models: dict[str, str] = Field(default_factory=dict)
+    # How many writer calls run at once (one per experience or project).
+    writer_parallelism: int = Field(default=4, ge=1, le=8)
+    # None = not sent, so the provider's default applies (reasoning-class models reject others).
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    ai_timeout_seconds: float = Field(
+        default=180, ge=10, le=900
+    )  # per call: strong models are slow
+    # After the first composition, how many times the AI may correct it when it does not fit.
+    max_repair_rounds: int = Field(default=2, ge=0, le=4)
+    # Off = the knapsack solver chooses alone (no composer call).
+    ai_compose: bool = True
+    # Off = no reviewer call and no repair round after the CV is built.
+    review: bool = True
+
+    @model_validator(mode="after")
+    def _known_roles(self) -> "CvConfig":
+        unknown = sorted(set(self.models) - set(CV_ROLES))
+        if unknown:
+            raise ValueError(f"cv.models: unknown role(s) {unknown}; roles are {list(CV_ROLES)}")
+        return self
+
+    def model_for(self, role: str) -> str | None:
+        """The model of an AI step; None = the client's default chat model."""
+        return self.models.get(role) or self.default_model
 
     def master_path(self) -> Path:
         return self.master_tex if self.master_tex.is_absolute() else REPO_DIR / self.master_tex

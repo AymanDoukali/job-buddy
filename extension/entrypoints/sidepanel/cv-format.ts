@@ -1,4 +1,4 @@
-import type { CvDraft, JobOut } from '../../src/api/protocol';
+import type { CvDraft, CvEdits, JobOut } from '../../src/api/protocol';
 
 type Layout = CvDraft['layout'];
 type Bullet = CvDraft['entries'][number]['bullets'][number];
@@ -78,16 +78,18 @@ export function layoutText(l: Layout): string {
 export type Pending = {
   entries: Record<string, boolean>;
   bullets: Record<string, { entry: string; included?: boolean; use?: Bullet['use'] }>;
+  summary?: Bullet['use'];
+  skills?: Bullet['use'];
 };
 
 export const emptyPending = (): Pending => ({ entries: {}, bullets: {} });
 
 export function pendingCount(p: Pending): number {
-  return Object.keys(p.entries).length + Object.keys(p.bullets).length;
+  return Object.keys(p.entries).length + Object.keys(p.bullets).length + (p.summary ? 1 : 0) + (p.skills ? 1 : 0);
 }
 
 /** The pending changes in the shape the server takes, grouped by entry. */
-export function toEdits(p: Pending): { entries: { id: string; included?: boolean; bullets: { id: string; included?: boolean; use?: Bullet['use'] }[] }[] } {
+export function toEdits(p: Pending): CvEdits {
   const byEntry = new Map<string, { id: string; included?: boolean; bullets: { id: string; included?: boolean; use?: Bullet['use'] }[] }>();
   const entry = (id: string) => {
     let e = byEntry.get(id);
@@ -99,8 +101,61 @@ export function toEdits(p: Pending): { entries: { id: string; included?: boolean
     const { entry: owner, ...rest } = change;
     entry(owner).bullets.push({ id, ...rest });
   }
-  return { entries: [...byEntry.values()] };
+  const edits: CvEdits = { entries: [...byEntry.values()] };
+  if (p.summary) edits.summary = { use: p.summary };
+  if (p.skills) edits.skills = { use: p.skills };
+  return edits;
 }
+
+type Summary = NonNullable<CvDraft['summary']>;
+type Skills = NonNullable<CvDraft['skills']>;
+type Ats = NonNullable<CvDraft['ats']>;
+type Requirement = NonNullable<CvDraft['brief']>['requirements'][number];
+
+/** The wordings of the Profil or the Skills block the user may switch to (never a refused one). */
+export function sectionUses(s: Summary | Skills): Bullet['use'][] {
+  const uses: Bullet['use'][] = ['original'];
+  if (s.tailored && s.verification === 'verified') uses.push('tailored');
+  if (s.short && s.short_verification === 'verified') uses.push('short');
+  return uses;
+}
+
+/** The Profil as it reads for a wording. */
+export function summaryText(s: Summary, use: Bullet['use']): string {
+  return (use === 'tailored' ? s.tailored : use === 'short' ? s.short : null) ?? s.original;
+}
+
+/** The Skills block as it reads for a wording: one "Label: a, b" line per column. */
+export function skillsLines(k: Skills, use: Bullet['use']): string[] {
+  const columns = (use === 'tailored' ? k.tailored : use === 'short' ? k.short : null) ?? k.original;
+  return columns.map((c) => `${c.label}: ${c.items.join(', ')}`);
+}
+
+/** One line on how many of the posting's must-have keywords the CV words, against the master. */
+export function atsLine(a: Ats): string {
+  if (a.must_total === 0) return 'The posting names no keyword to look for.';
+  return `Must-have keywords worded on the CV: ${a.must_in_cv}/${a.must_total} (your master: ${a.must_in_master}/${a.must_total})`;
+}
+
+/** covered: on the CV. missing: your profile can back it but the CV does not word it. gap: it cannot. */
+export function atsState(item: Ats['items'][number]): 'covered' | 'missing' | 'gap' {
+  if (item.in_cv) return 'covered';
+  return item.level === 'none' ? 'gap' : 'missing';
+}
+
+export const LEVEL_LABEL: Record<string, string> = {
+  demonstrated: 'shown in your experience',
+  listed: 'in your skills',
+  declared: 'declared only',
+  none: 'not in your profile',
+  unmapped: 'a proof, not a keyword',
+};
+
+export const IMPORTANCE_LABEL: Record<string, string> = {
+  must: 'must',
+  should: 'expected',
+  nice: 'a plus',
+};
 
 /** A safe file name for the CV of a job: "CV-Acme-Ingenieur-IA". */
 export function cvFileName(job: Pick<JobOut, 'company' | 'title'>): string {

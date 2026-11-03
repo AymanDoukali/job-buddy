@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { send, type CvDraft } from '../../src/api/protocol';
 import { Icon } from '../../src/ui/Icon';
 import { Alert, Badge, Button, Collapsible, Spinner, Switch } from '../../src/ui/kit';
+import { AtsCard, ReviewCard, SectionView, SkillsBody, SummaryBody, Understanding } from './CvInsights';
 import {
   USE_LABEL,
   VERIFICATION_LABEL,
@@ -57,7 +58,9 @@ export function CvPanel({ jobId, fileName }: { jobId: number; fileName: string }
   }, [load]);
 
   const tailor = async (force: boolean) => {
-    setBusy('Tailoring… the AI plans and checks the CV, then LaTeX builds it (about 30–60 seconds).');
+    setBusy(
+      'Tailoring… the AI reads the posting, plans, writes and checks each part, then LaTeX lays it out (one to three minutes).',
+    );
     setError('');
     const res = await send({ type: 'cv:create', jobId, force });
     if (res.ok) {
@@ -96,6 +99,8 @@ export function CvPanel({ jobId, fileName }: { jobId: number; fileName: string }
     setPending((p) => ({ ...p, bullets: { ...p.bullets, [b.id]: { ...p.bullets[b.id], entry: e.id, use } } }));
   const toggleEntry = (e: Entry, included: boolean) =>
     setPending((p) => ({ ...p, entries: { ...p.entries, [e.id]: included } }));
+  const setSection = (name: 'summary' | 'skills', use: Bullet['use']) =>
+    setPending((p) => ({ ...p, [name]: use }));
 
   if (!loaded) {
     return (
@@ -117,9 +122,9 @@ export function CvPanel({ jobId, fileName }: { jobId: number; fileName: string }
             </span>
             <strong>Tailor your CV to this job</strong>
             <p className="hint">
-              Keeps your master CV&apos;s layout and page count. Only experiences and projects change: chosen, ordered,
-              shortened and reworded to fit the page from your profile, never invented. The job text and your profile
-              (without name, email, phone) go to Eden AI.
+              Keeps your master CV&apos;s layout and page count. The AI reads the posting, then picks and rewords your
+              experiences, projects, Profil and skills for it, from your profile, never invented. Every rewrite is
+              checked before it can be used. The job text and your profile (without name, email, phone) go to Eden AI.
             </p>
           </div>
           <Button variant="primary" block icon="sparkles" busy={!!busy} onClick={() => tailor(false)}>
@@ -154,6 +159,21 @@ export function CvPanel({ jobId, fileName }: { jobId: number; fileName: string }
             </Collapsible>
           )}
 
+          <Understanding draft={draft} />
+          {draft.ats && <AtsCard ats={draft.ats} />}
+
+          {draft.summary && (
+            <SectionView
+              title="Profil"
+              icon="user"
+              section={draft.summary}
+              use={pending.summary ?? draft.summary.use}
+              onUse={(u) => setSection('summary', u)}
+            >
+              <SummaryBody summary={draft.summary} use={pending.summary ?? draft.summary.use} />
+            </SectionView>
+          )}
+
           {draft.entries.map((e) => (
             <EntryView
               key={e.id}
@@ -166,6 +186,20 @@ export function CvPanel({ jobId, fileName }: { jobId: number; fileName: string }
               onUse={(b, u) => setUse(e, b, u)}
             />
           ))}
+
+          {draft.skills && (
+            <SectionView
+              title="Skills"
+              icon="wrench"
+              section={draft.skills}
+              use={pending.skills ?? draft.skills.use}
+              onUse={(u) => setSection('skills', u)}
+            >
+              <SkillsBody skills={draft.skills} use={pending.skills ?? draft.skills.use} />
+            </SectionView>
+          )}
+
+          {draft.review && <ReviewCard review={draft.review} />}
 
           <div className="action-bar">
             {changes > 0 ? (

@@ -138,6 +138,28 @@ def test_chat_json_returns_a_validated_model_in_json_mode():
     assert bodies[0]["response_format"] == {"type": "json_object"}
 
 
+def test_chat_json_can_leave_the_temperature_out_and_override_model_and_timeout():
+    bodies, timeouts = [], []
+
+    def handler(req):
+        bodies.append(json.loads(req.content))
+        timeouts.append(req.extensions["timeout"]["read"])
+        return httpx.Response(200, json=completion('{"skills": ["Python"]}'))
+
+    client = client_for(handler)
+    msg = [{"role": "user", "content": "x"}]
+    client.chat_json(msg, Out)
+    assert bodies[-1]["temperature"] == 0.0 and bodies[-1]["model"] == "azure/gpt-4o-mini"
+    assert timeouts[-1] == CFG.timeout_seconds
+
+    client.chat_json(msg, Out, model="azure/strong", temperature=None, timeout=123)
+    assert "temperature" not in bodies[-1] and bodies[-1]["model"] == "azure/strong"
+    assert timeouts[-1] == 123
+
+    client.chat_json(msg, Out, temperature=0.3)
+    assert bodies[-1]["temperature"] == 0.3
+
+
 def test_chat_json_re_asks_with_the_validation_error_then_succeeds():
     replies = iter(['{"skills": "python"}', '{"skills": ["Python"]}'])
     sent = []
@@ -272,7 +294,14 @@ def test_ping_without_key_reports_failure_without_calling_out(client):
     assert "EDENAI_API_KEY" in body["chat"]["detail"]
 
 
+def no_cv_models(client):
+    """The tests below must not depend on which CV models the repository's config.yaml names."""
+    cfg = client.app.state.cv_config
+    client.app.state.cv_config = cfg.model_copy(update={"default_model": None, "models": {}})
+
+
 def test_ping_with_working_client(client):
+    no_cv_models(client)
     client.app.state.ai = FakeClient()
     client.app.state.ai_reason = None
     body = client.post("/ai/ping", headers=client.bearer).json()
@@ -284,8 +313,10 @@ def test_ping_with_working_client(client):
         "kind": None,
         "source": None,
         "hint": None,
+        "role": None,
     }
     assert body["embedding"]["detail"] == "4096 dimensions"
+    assert body["cv"] == []  # no CV model configured: nothing more to check
 
 
 def test_ping_reports_one_model_failing_independently(client):
@@ -293,6 +324,7 @@ def test_ping_reports_one_model_failing_independently(client):
         def embed(self, texts, **kw):
             raise AIError("http", "Eden AI returned HTTP 400: model not found", 400)
 
+    no_cv_models(client)
     client.app.state.ai = Half()
     client.app.state.ai_reason = None
     body = client.post("/ai/ping", headers=client.bearer).json()
@@ -305,6 +337,7 @@ def test_ping_reports_one_model_failing_independently(client):
         "kind": "http",
         "source": "ai",
         "hint": AIError("http", "x", 400).hint,
+        "role": None,
     }
     assert "config.yaml" in body["embedding"]["hint"]
 
@@ -313,3 +346,36 @@ def test_ping_without_key_carries_kind_and_hint(client):
     part = client.post("/ai/ping", headers=client.bearer).json()["chat"]
     assert part["kind"] == "not-configured" and "server/.env" in part["hint"]
     assert part["source"] == "server"  # our setup, not a provider failure
+
+
+def test_ping_checks_each_distinct_cv_model_with_a_structured_call(client):
+    seen = []
+
+    class WithStructured(FakeClient):
+        def chat_json(self, messages, schema, *, model=None, retries=2, **options):
+            seen.append((model, options))
+            if model == "azure/broken":
+                raise AIError("http", "Eden AI returned HTTP 404: model not found", 404)
+            return schema(word="pong"), ChatResult("", model, 1, 1, 0.0, 5)
+
+    cfg = client.app.state.cv_config
+    client.app.state.cv_config = cfg.model_copy(
+        update={
+            "default_model": "azure/strong",  # most roles share it: checked once, with all of them
+            "models": {"composer": "azure/broken", "brief": "azure/strong"},
+            "temperature": 0.1,
+            "ai_timeout_seconds": 77,
+        }
+    )
+    client.app.state.ai = WithStructured()
+    client.app.state.ai_reason = None
+    cv = client.post("/ai/ping", headers=client.bearer).json()["cv"]
+    assert [p["model"] for p in cv] == ["azure/strong", "azure/broken"]
+    assert (
+        cv[0]["ok"] is True
+        and cv[0]["role"] == "brief, strategist, writer, editor, judge, reviewer"
+    )
+    assert cv[0]["detail"] == "structured answer: pong"
+    assert cv[1]["ok"] is False and cv[1]["role"] == "composer" and cv[1]["kind"] == "http"
+    assert "config.yaml" in cv[1]["hint"]
+    assert seen[0] == ("azure/strong", {"temperature": 0.1, "timeout": 77})

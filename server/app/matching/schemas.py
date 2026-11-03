@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 Verdict = Literal["strong", "good", "partial", "weak"]
 PrefKey = Literal["location", "work_mode", "contract", "salary", "deal_breakers"]
@@ -140,6 +140,8 @@ class ExperienceSummary(Out):
 class Models(Out):
     chat: str
     embedding: str
+    # CV tailoring only: the model each AI step used, by role (empty on a match or an older draft).
+    roles: dict[str, str] = Field(default_factory=dict)
 
 
 class MatchOut(Out):
