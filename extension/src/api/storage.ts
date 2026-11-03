@@ -7,4 +7,8 @@ export const tokenItem = storage.defineItem<string>('local:serverToken', { fallb
 /** Latest analysis (one at a time; the panel only shows it for the tab it belongs to). */
 export const analysisItem = storage.defineItem<Analysis | null>('session:analysis', { fallback: null });
 
-export const SERVER_URL = 'http://127.0.0.1:8765';
+/** Set at build time from JOB_BUDDY_PORT (see wxt.config.ts); undefined under vitest. */
+declare const __JOB_BUDDY_PORT__: string | undefined;
+const PORT = typeof __JOB_BUDDY_PORT__ === 'string' ? __JOB_BUDDY_PORT__ : '8765';
+
+export const SERVER_URL = `http://127.0.0.1:${PORT}`;

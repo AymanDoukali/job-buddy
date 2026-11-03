@@ -1,6 +1,9 @@
 # Local data: database, pairing token, generated CVs (personal!)
 data/
 
+# Architecture notes and pipeline diagrams (local for now)
+docs/
+
 # Python
 .venv/
 __pycache__/
