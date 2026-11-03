@@ -108,6 +108,10 @@ class Proposal(BaseModel):
     draft_id: int | None = None
     # Which CV a file field gets: the job's tailored one, or the user's original (master) CV.
     cv_kind: Literal["tailored", "master"] | None = None
+    # The AI can draft (open question) or choose (multiple choice, from the facts) an answer here.
+    ai: Literal["draft", "choose"] | None = None
+    # The profile items an AI answer is based on, by their readable names.
+    evidence: list[str] = Field(default_factory=list)
 
 
 class AnswerIn(BaseModel):
@@ -118,6 +122,13 @@ class AnswerIn(BaseModel):
     label: str = Field(default="", max_length=600)
     value: str | None = Field(default=None, max_length=5000)
     values: list[str] = Field(default_factory=list, max_length=100)
+
+
+class DraftIn(BaseModel):
+    """One question to answer with the AI."""
+
+    field: FormField
+    regenerate: bool = False
 
 
 class AnswersIn(BaseModel):

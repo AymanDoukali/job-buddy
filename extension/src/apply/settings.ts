@@ -9,6 +9,8 @@ export type AutofillSettings = {
   enabled: boolean;
   /** Per-site override; a missing site uses its default. */
   sites: Partial<Record<Site, boolean>>;
+  /** Let the AI draft answers to open questions after a scan (a missing value counts as on). */
+  aiDrafts?: boolean;
 };
 
 export const SITE_DEFAULTS: Record<Site, boolean> = {
@@ -37,7 +39,9 @@ export const SITE_LABELS: Record<Site, string> = {
   other: 'Other sites (company career pages...)',
 };
 
-export const DEFAULT_SETTINGS: AutofillSettings = { enabled: true, sites: {} };
+export const DEFAULT_SETTINGS: AutofillSettings = { enabled: true, sites: {}, aiDrafts: true };
+
+export const aiDraftsOn = (settings: AutofillSettings): boolean => settings.aiDrafts !== false;
 
 export function siteAllowed(settings: AutofillSettings, site: Site): boolean {
   if (!settings.enabled) return false;

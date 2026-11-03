@@ -67,6 +67,7 @@ export type Request =
   | { type: 'apply:plan'; jobId: number; fields: FormField[] }
   | { type: 'apply:fill'; tabId: number; frameId: number; items: FillItem[] }
   | { type: 'apply:undo'; tabId: number; frameId: number }
+  | { type: 'apply:draft'; jobId: number; field: FormField; regenerate?: boolean }
   | { type: 'answers:list' }
   | { type: 'answers:save'; answers: AnswerIn[] }
   | { type: 'answers:delete'; id: number };
@@ -105,6 +106,8 @@ export type ResponseMap = {
   'apply:plan': { ok: true; proposals: Proposal[]; profileVersion: number } | { ok: false; message: string };
   'apply:fill': { ok: true; results: FillResult[] } | { ok: false; message: string };
   'apply:undo': { ok: true; restored: number } | { ok: false; message: string };
+  /** The AI's answer to one question, as a proposal for the user to review. */
+  'apply:draft': { ok: true; proposal: Proposal } | { ok: false; message: string };
   'answers:list': { ok: true; answers: AnswerOut[] } | { ok: false; message: string };
   'answers:save': { ok: true; saved: number } | { ok: false; message: string };
   'answers:delete': { ok: true } | { ok: false; message: string };

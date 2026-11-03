@@ -4,15 +4,25 @@ import unicodedata
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.ai import EdenClient, get_ai
 from app.apply.classify import classify_form
 from app.apply.plan import CvAttachment, build_plan
-from app.apply.schemas import AnswerOut, AnswersIn, ClassifyIn, ClassifyOut, PlanOut
+from app.apply.schemas import (
+    AnswerOut,
+    AnswersIn,
+    ClassifyIn,
+    ClassifyOut,
+    DraftIn,
+    PlanOut,
+    Proposal,
+)
 from app.cv.errors import CvError
 from app.db import get_session
 from app.models import Job
 from app.profile_schema import Profile
 from app.security import require_token
 from app.services.answers import all_rows, forget, lookup, remember, to_out
+from app.services.apply import answer_with_ai
 from app.services.cv import draft_dir, latest_record, load_master, safe_filename
 from app.services.master import effective_config
 from app.services.profile import latest_version
@@ -79,6 +89,37 @@ def plan(
         version.id,
         saved=lookup(db),
         cv=_cv_attachment(db, request, job, profile, version.id),
+    )
+
+
+@router.post("/jobs/{job_id}/apply/draft", response_model=Proposal)
+def draft(
+    request: Request,
+    job_id: int,
+    body: DraftIn,
+    db: Session = Depends(get_session),
+    client: EdenClient = Depends(get_ai),
+) -> Proposal:
+    """Let the AI answer ONE open or unrecognised multiple-choice question from the profile's facts.
+
+    Sensitive questions, consent boxes, files and anything the profile or a saved answer can answer
+    are refused (422). Identity and preferences are never sent. The answer is checked before it is
+    returned and is always a suggestion for the user to read."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    version = latest_version(db)
+    if version is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Your profile is empty")
+    return answer_with_ai(
+        db,
+        client,
+        request.app.state.apply_config,
+        job,
+        Profile.model_validate(version.data),
+        version.id,
+        body.field,
+        force=body.regenerate,
     )
 
 

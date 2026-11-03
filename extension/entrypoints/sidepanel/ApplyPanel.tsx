@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { send, type JobOut, type Proposal } from '../../src/api/protocol';
 import { autofillItem } from '../../src/api/storage';
 import type { FillFile, FillResult } from '../../src/apply/fill';
@@ -8,9 +8,11 @@ import {
   buildItems,
   countWillFill,
   hasAnswer,
+  initialEdit,
   initialEdits,
   isConsent,
   isFile,
+  missingRequired,
   neededFiles,
   rememberable,
   rowsOf,
@@ -20,11 +22,11 @@ import {
   type Edit,
   type Row,
 } from '../../src/apply/model';
-import { toFormFields } from '../../src/apply/page';
-import { SITE_LABELS, withSite } from '../../src/apply/settings';
+import { toFormField, toFormFields } from '../../src/apply/page';
+import { SITE_LABELS, aiDraftsOn, withSite } from '../../src/apply/settings';
 import type { FrameScan } from '../../src/apply/types';
 import type { Site } from '../../src/extractors/types';
-import { Alert, Badge, Button, Empty } from '../../src/ui/kit';
+import { Alert, Badge, Button, Empty, Spinner } from '../../src/ui/kit';
 import { safeHref } from './format';
 import { useActiveTab } from './useActiveTab';
 
@@ -54,6 +56,14 @@ const OUTCOME: Record<string, { tone: 'ok' | 'warn' | 'bad' | 'neutral'; text: s
   unsupported: { tone: 'neutral', text: 'do it yourself' },
 };
 
+/** An answer the AI wrote or chose (as opposed to one from the profile or a saved answer). */
+const isAiAnswer = (p?: Proposal) => !!p?.ai && p.status === 'review' && !!p.source.startsWith('AI');
+
+/** At most this many AI drafts start by themselves after a scan; the rest wait for a click. */
+const AUTO_DRAFTS = 5;
+/** Besides required questions, only these open questions draft by themselves: an optional message box does not. */
+const AUTO_KEYS = new Set(['text.motivation', 'text.cover_letter']);
+
 function StatusBadges({ proposal }: { proposal?: Proposal }) {
   if (!proposal) return null;
   if (proposal.skip) return <Badge tone="bad">never filled: {SKIP_TEXT[proposal.skip] ?? proposal.skip}</Badge>;
@@ -61,7 +71,7 @@ function StatusBadges({ proposal }: { proposal?: Proposal }) {
     case 'ready':
       return <Badge tone="ok">from your profile</Badge>;
     case 'review':
-      return <Badge tone="warn">check this</Badge>;
+      return <Badge tone="warn">{isAiAnswer(proposal) ? 'AI draft: check it' : 'check this'}</Badge>;
     case 'user_only':
       return <Badge tone="warn">you tick it</Badge>;
     case 'unsupported':
@@ -126,7 +136,7 @@ function Control({ row, edit, set }: { row: Row; edit: Edit; set: (patch: Partia
   }
   if (f.kind === 'textarea') {
     return (
-      <textarea aria-label={label} rows={3} value={edit.value} onChange={(e) => set({ value: e.target.value, accepted: e.target.value.trim() !== '' })} />
+      <textarea aria-label={label} rows={edit.value.length > 200 ? 8 : 3} value={edit.value} onChange={(e) => set({ value: e.target.value, accepted: e.target.value.trim() !== '' })} />
     );
   }
   return (
@@ -143,19 +153,27 @@ function FieldRow({
   row,
   edit,
   outcome,
+  drafting,
+  aiError,
   set,
+  onDraft,
   onHover,
 }: {
   row: Row;
   edit: Edit;
   outcome?: FillResult;
+  drafting: boolean;
+  aiError?: string;
   set: (patch: Partial<Edit>) => void;
+  onDraft: (regenerate: boolean) => void;
   onHover: (frameId: number, id: string | null) => void;
 }) {
   const { field, proposal } = row;
   const can = writable(row);
   const consent = isConsent(row) || field.kind === 'checkbox';
-  const note = [proposal?.note, proposal?.source && proposal.status !== 'skipped' ? `from ${proposal.source}` : ''].filter(Boolean).join(' · ');
+  const fromProfile = proposal?.source && proposal.status !== 'skipped' && !proposal.source.startsWith('AI');
+  const note = [proposal?.note, fromProfile ? `from ${proposal!.source}` : ''].filter(Boolean).join(' · ');
+  const aiAnswered = isAiAnswer(proposal);
   const out = outcome ? OUTCOME[outcome.status] : undefined;
 
   return (
@@ -192,7 +210,23 @@ function FieldRow({
         {field.has_value && <Badge>already filled</Badge>}
         {out && <Badge tone={out.tone}>{out.text}</Badge>}
       </div>
+      {drafting && (
+        <p className="hint row">
+          <Spinner /> Drafting with AI… this can take a moment.
+        </p>
+      )}
       {can && <Control row={row} edit={edit} set={set} />}
+      {!drafting && proposal?.ai && (
+        <div className="row">
+          <Button size="sm" icon="sparkles" onClick={() => onDraft(aiAnswered)}>
+            {aiAnswered ? 'Regenerate' : 'Draft with AI'}
+          </Button>
+        </div>
+      )}
+      {aiAnswered && (proposal?.evidence?.length ?? 0) > 0 && (
+        <p className="hint field-note">Based on: {proposal?.evidence?.join(', ')}</p>
+      )}
+      {aiError && <p className="hint field-note req">AI: {aiError}</p>}
       {rememberable(row) && hasAnswer(row, { ...edit, accepted: true }) && (
         <label className="check remember">
           <input type="checkbox" checked={edit.remember} onChange={(e) => set({ remember: e.target.checked })} />
@@ -217,6 +251,9 @@ export function ApplyPanel({ job }: { job: JobOut }) {
   const [filling, setFilling] = useState(false);
   const [message, setMessage] = useState('');
   const [filledFrames, setFilledFrames] = useState<number[]>([]);
+  const [drafting, setDrafting] = useState<Set<string>>(new Set());
+  const [aiErrors, setAiErrors] = useState<Record<string, string>>({});
+  const scanId = useRef(0); // a newer scan makes the answers still arriving for the old rows obsolete
 
   const hover = useCallback(
     (frameId: number, id: string | null) => {
@@ -232,15 +269,21 @@ export function ApplyPanel({ job }: { job: JobOut }) {
     setOutcomes({});
     setMessage('');
     setFilledFrames([]);
+    setDrafting(new Set());
+    setAiErrors({});
+    scanId.current += 1;
   }, [tabId, job.id]);
   useEffect(() => () => hover(0, null), [hover]);
 
   const scan = async () => {
     if (tabId == null) return;
+    const id = ++scanId.current;
     setView({ kind: 'busy' });
     setOutcomes({});
     setMessage('');
     setFilledFrames([]);
+    setDrafting(new Set());
+    setAiErrors({});
     const res = await send({ type: 'apply:scan', tabId });
     if (!res.ok) {
       setView(res.code === 'off' && res.site ? { kind: 'off', site: res.site, message: res.message } : { kind: 'error', message: res.message });
@@ -251,6 +294,34 @@ export function ApplyPanel({ job }: { job: JobOut }) {
     const rows = rowsOf(res.frames, plan?.ok ? plan.proposals : []);
     setEdits(initialEdits(rows));
     setView({ kind: 'scanned', frames: res.frames, rows, planError: plan && !plan.ok ? plan.message : '' });
+
+    // Open questions the profile cannot answer: the AI drafts them (unless the user turned that off).
+    if (aiDraftsOn(await autofillItem.getValue())) {
+      rows
+        .filter((r) => r.proposal?.ai && r.proposal.status === 'needs_input' && (r.field.required || AUTO_KEYS.has(r.proposal.key)))
+        .slice(0, AUTO_DRAFTS)
+        .forEach((r) => draft(r, false, id));
+    }
+  };
+
+  /** Ask the AI to answer one question; the checked answer replaces the row's proposal for review. */
+  const draft = async (row: Row, regenerate: boolean, forScan = scanId.current) => {
+    setDrafting((s) => new Set(s).add(row.key));
+    setAiErrors((e) => ({ ...e, [row.key]: '' }));
+    const res = await send({ type: 'apply:draft', jobId: job.id, field: toFormField(row.frameId, row.field), regenerate });
+    if (forScan !== scanId.current) return;
+    setDrafting((s) => {
+      const next = new Set(s);
+      next.delete(row.key);
+      return next;
+    });
+    if (!res.ok) {
+      setAiErrors((e) => ({ ...e, [row.key]: res.message }));
+      return;
+    }
+    const updated: Row = { ...row, proposal: res.proposal };
+    setView((v) => (v.kind === 'scanned' ? { ...v, rows: v.rows.map((r) => (r.key === row.key ? updated : r)) } : v));
+    setEdits((e) => ({ ...e, [row.key]: initialEdit(updated) }));
   };
 
   const turnOn = async (site: Site) => {
@@ -268,6 +339,7 @@ export function ApplyPanel({ job }: { job: JobOut }) {
 
   const rows = view.kind === 'scanned' ? view.rows : [];
   const toFill = useMemo(() => countWillFill(rows, edits), [rows, edits]);
+  const missing = useMemo(() => missingRequired(rows, edits), [rows, edits]);
 
   const fill = async () => {
     if (tabId == null || view.kind !== 'scanned') return;
@@ -316,7 +388,13 @@ export function ApplyPanel({ job }: { job: JobOut }) {
     setOutcomes(next);
     setFilledFrames(frames);
     const cvNote = original && !failure ? ' Your original CV was attached (no tailored CV for this job).' : '';
-    setMessage(failure || `${summarize(all)}.${cvNote} Check the form, then press the site's own button to send it.${saved}`);
+    // Every field "missing" means the page is no longer the one that was scanned (a new step, a reload).
+    const stale = all.length > 0 && all.every((r) => r.status === 'missing');
+    setMessage(
+      stale
+        ? 'The page changed since the scan (a new step or a reload): scan it again.'
+        : failure || `${summarize(all)}.${cvNote} Check the form, then press the site's own button to send it.${saved}`,
+    );
     setFilling(false);
   };
 
@@ -379,12 +457,25 @@ export function ApplyPanel({ job }: { job: JobOut }) {
                       row={row}
                       edit={edits[row.key] ?? { accepted: false, value: '', values: [], checked: false, remember: false }}
                       outcome={outcomes[row.key]}
+                      drafting={drafting.has(row.key)}
+                      aiError={aiErrors[row.key]}
+                      onDraft={(regenerate) => draft(row, regenerate)}
                       set={(p) => patch(row, p)}
                       onHover={hover}
                     />
                   </SectionHeading>
                 ))}
               </ul>
+              {missing.length > 0 && (
+                <Alert tone="warn">
+                  {missing.length} required field{missing.length === 1 ? '' : 's'} will still be empty:{' '}
+                  {missing
+                    .slice(0, 4)
+                    .map((r) => r.field.label || '(no label)')
+                    .join(', ')}
+                  {missing.length > 4 ? '…' : ''}
+                </Alert>
+              )}
               <div className="action-bar">
                 <Button variant="primary" icon="check" onClick={fill} busy={filling} disabled={toFill === 0} className="grow">
                   Fill {toFill} field{toFill === 1 ? '' : 's'}

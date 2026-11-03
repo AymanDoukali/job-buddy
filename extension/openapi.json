@@ -896,6 +896,64 @@
         }
       }
     },
+    "/jobs/{job_id}/apply/draft": {
+      "post": {
+        "tags": [
+          "apply"
+        ],
+        "summary": "Draft",
+        "description": "Let the AI answer ONE open or unrecognised multiple-choice question from the profile's facts.\n\nSensitive questions, consent boxes, files and anything the profile or a saved answer can answer\nare refused (422). Identity and preferences are never sent. The answer is checked before it is\nreturned and is always a suggestion for the user to read.",
+        "operationId": "draft_jobs__job_id__apply_draft_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/apply/answers": {
       "get": {
         "tags": [
@@ -2450,6 +2508,24 @@
           "grounded"
         ],
         "title": "Dimension"
+      },
+      "DraftIn": {
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/FormField"
+          },
+          "regenerate": {
+            "type": "boolean",
+            "title": "Regenerate",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "field"
+        ],
+        "title": "DraftIn",
+        "description": "One question to answer with the AI."
       },
       "Education": {
         "properties": {
@@ -4704,6 +4780,28 @@
               }
             ],
             "title": "Cv Kind"
+          },
+          "ai": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "choose"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence"
           }
         },
         "type": "object",

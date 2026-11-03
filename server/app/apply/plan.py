@@ -22,7 +22,7 @@ _TEXTLIKE = {"text", "email", "tel", "url", "number", "textarea"}
 _MAX_ALTERNATIVES = 12
 
 _ASK = {
-    "text.": "An open question: AI drafts come in a later step. Write it yourself for now.",
+    "text.": "An open question: Job Buddy can draft an answer from your profile.",
     "documents.": "Attach this file yourself.",
     "pref.": "No saved answer yet: give one and it can be remembered.",
     "source.": "No saved answer yet: give one and it can be remembered.",
@@ -61,6 +61,25 @@ def _base(f: FormField, g: FieldGuess, **kw) -> Proposal:
     )
 
 
+# Questions the AI may draft an answer to (free text), and the kinds of multiple-choice question it
+# may answer when the facts of the profile say so. Everything sensitive, consent, files and fields
+# the profile or the saved answers can answer is excluded.
+OPEN_KEYS = frozenset({"text.motivation", "text.about", "text.cover_letter", "text.open"})
+_OPEN_KINDS = {"textarea", "text"}
+_CHOOSE_KINDS = {"select", "radio", "combobox", "checkbox-group"}
+
+
+def ai_mode(f: FormField, g: FieldGuess) -> str | None:
+    """ "draft" (write an answer), "choose" (pick an option from the facts) or None."""
+    if g.skip or g.consent or g.sensitive or f.kind == "file":
+        return None
+    if g.key in OPEN_KEYS and f.kind in _OPEN_KINDS:
+        return "draft"
+    if g.key == "unknown" and f.kind in _CHOOSE_KINDS and len(f.options) >= 2:
+        return "choose"
+    return None
+
+
 def _needs_input(f: FormField, g: FieldGuess, note: str = "") -> Proposal:
     return _base(
         f,
@@ -68,6 +87,7 @@ def _needs_input(f: FormField, g: FieldGuess, note: str = "") -> Proposal:
         status="needs_input",
         note=note or _ask_note(g.key),
         alternatives=f.options[:_MAX_ALTERNATIVES],
+        ai=ai_mode(f, g),
     )
 
 

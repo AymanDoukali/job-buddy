@@ -234,7 +234,8 @@ _RULES = [
     ),
     _rule(
         "sensitive.other",
-        r"lieu de naissance|place of birth|ville de naissance|country of birth|pays de naissance",
+        r"lieu de naissance|ville de naissance|pays de naissance"
+        r"|(place|city|town|country|state) of birth|birth ?place|birth (city|town|country)",
     ),
     _rule("sensitive.nationality", r"nationalit|citizenship|citoyennete"),
     _rule("sensitive.criminal_record", r"criminal|convict|casier judiciaire|condamn|felony"),
@@ -395,9 +396,13 @@ _RULES = [
     ),
     _rule(
         "question.previous_employee",
-        r"previously (worked|employed|applied)|ever (worked|been employed|applied)|already (worked|applied)"
-        r"|former (employee|employer)|ancien (salarie|employe|collaborateur)"
-        r"|avez vous deja (travaille|ete employe|postule|candidate)|have you (worked|been employed)",
+        # About working FOR the company ("worked at/for/here/with us"), never "worked with Python".
+        r"(worked|been employed|employed|applied) (at|for|by) "
+        r"|(worked|been employed|employed|applied) (here|with us|before|previously|to us)"
+        r"|(previously|ever|already) (worked|been employed|employed|applied)( (at|for|by|here)|$)"
+        r"|already (worked|applied)|former (employee|employer)"
+        r"|ancien (salarie|employe|collaborateur)"
+        r"|avez vous deja (travaille|ete employe|postule|candidate)",
     ),
     _rule("pref.relocation", r"relocat|demenag|mobilite|willing to move|open to moving"),
     _rule(
@@ -524,6 +529,8 @@ def _from_label(field_: FormField, label: str) -> _Draft | None:
         if rule.kinds and field_.kind not in rule.kinds:
             continue
         if rule.pattern.search(label) and not (rule.negative and rule.negative.search(label)):
+            if rule.key in _ABOUT_THE_CANDIDATE and _SOMEONE_ELSE.search(label):
+                continue  # "Manager's phone number", "Company city": not the candidate's own
             key = _kind_specific(rule.key, field_.kind)
             if key not in matches:
                 matches.append(key)
@@ -544,8 +551,35 @@ _BY_KIND = {
 }
 
 
-def _from_kind(field_: FormField) -> _Draft | None:
+# Somebody else's details, or the company's: an email- or phone-typed field that says so is not the
+# candidate's own, whatever its control type.
+_SOMEONE_ELSE = re.compile(
+    r"recruiter|recruteur|manager|referr|referee|referent|parrain|friend|\bami\b|emergency|urgence"
+    r"|employer|company|entreprise|societe|spouse|conjoint|partner|supervisor|superieur|colleague"
+    r"|collegue|reference|contact person|personne a contacter"
+)
+# The fields filled from the candidate's own identity: for these, "somebody else's" wins.
+_ABOUT_THE_CANDIDATE = frozenset(
+    {
+        "identity.first_name",
+        "identity.last_name",
+        "identity.full_name",
+        "identity.preferred_name",
+        "identity.email",
+        "identity.phone",
+        "identity.city",
+        "identity.postal_code",
+        "identity.country",
+        "identity.location",
+        "identity.address",
+    }
+)
+
+
+def _from_kind(field_: FormField, label: str = "") -> _Draft | None:
     if field_.kind in _BY_KIND:
+        if _SOMEONE_ELSE.search(label):
+            return None
         return _Draft(_BY_KIND[field_.kind], 0.85, "kind")
     if field_.kind == "file":
         return _Draft("documents.other", 0.4, "kind", note="file")
@@ -579,7 +613,7 @@ def classify_field(field_: FormField) -> FieldGuess:
             lambda: _from_autocomplete(field_),
             lambda: _from_name(field_, label),
             lambda: _from_label(field_, label),
-            lambda: _from_kind(field_),
+            lambda: _from_kind(field_, label),
         ):
             draft = step()
             if draft:

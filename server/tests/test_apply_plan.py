@@ -285,7 +285,8 @@ def test_unknown_and_open_questions_are_asked():
     assert one("Favourite colour").status == "needs_input"
     open_q = one("Pourquoi souhaitez-vous rejoindre notre entreprise ?", "textarea")
     assert open_q.status == "needs_input"
-    assert "later step" in open_q.note
+    assert open_q.ai == "draft"  # the AI can draft it, once the panel asks
+    assert open_q.value is None
 
 
 def test_already_filled_fields_are_offered_for_review_not_overwritten_silently():

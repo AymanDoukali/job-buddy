@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatScans } from '../src/apply/format';
-import { looksLikeApplicationUrl, toFormFields } from '../src/apply/page';
+import { looksLikeApplicationUrl, toFormField, toFormFields } from '../src/apply/page';
 import type { FrameScan, ScannedField } from '../src/apply/types';
 
 describe('looksLikeApplicationUrl', () => {
@@ -73,6 +73,15 @@ describe('toFormFields', () => {
     for (const forbidden of ['value', 'values', 'element', 'elements', 'accept', 'multiple']) {
       expect(keys).not.toContain(forbidden);
     }
+  });
+});
+
+describe('toFormField', () => {
+  it('is one field of toFormFields, with its frame in the id', () => {
+    const f = field({ id: 'f4', label: 'Pourquoi nous rejoindre ?', kind: 'textarea', maxlength: 500 });
+    const one = toFormField(2, f);
+    expect(one).toEqual(toFormFields(frames([f]).map((x) => ({ ...x, frameId: 2 })))[0]);
+    expect(one).toMatchObject({ id: '2:f4', kind: 'textarea', maxlength: 500, label: 'Pourquoi nous rejoindre ?' });
   });
 });
 

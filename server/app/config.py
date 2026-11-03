@@ -150,6 +150,46 @@ def load_match_config(path: Path | None = None) -> MatchConfig:
     return MatchConfig.model_validate(raw.get("match") or {})
 
 
+APPLY_ROLES = ("writer", "judge", "chooser")
+
+
+class ApplyConfig(BaseModel):
+    """Application-form answers written by the AI (config.yaml, section `apply`).
+
+    Only open questions ("why this company?", cover letter) and unrecognised multiple-choice
+    questions use the AI. Identity, preferences and sensitive questions never do."""
+
+    # Models by role; a role without one uses `default_model`, and without that `ai.chat_model`.
+    #   writer   drafts an answer from the profile's facts and the posting
+    #   judge    checks the draft: nothing about the candidate that the facts do not say
+    #   chooser  picks an option of a multiple-choice question, only with evidence from the profile
+    default_model: str | None = None
+    models: dict[str, str] = Field(default_factory=dict)
+    # None = not sent, so the provider's default applies (reasoning-class models reject others).
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    ai_timeout_seconds: float = Field(default=120, ge=10, le=900)
+    # Longest answer to an open question without a limit of its own; letters get the larger one.
+    max_answer_chars: int = Field(default=1200, ge=200, le=5000)
+    max_letter_chars: int = Field(default=2200, ge=400, le=8000)
+
+    @model_validator(mode="after")
+    def _known_roles(self) -> "ApplyConfig":
+        unknown = sorted(set(self.models) - set(APPLY_ROLES))
+        if unknown:
+            raise ValueError(
+                f"apply.models: unknown role(s) {unknown}; roles are {list(APPLY_ROLES)}"
+            )
+        return self
+
+    def model_for(self, role: str) -> str | None:
+        return self.models.get(role) or self.default_model
+
+
+def load_apply_config(path: Path | None = None) -> ApplyConfig:
+    raw = yaml.safe_load((path or settings.config_path).read_text(encoding="utf-8")) or {}
+    return ApplyConfig.model_validate(raw.get("apply") or {})
+
+
 def load_cv_config(path: Path | None = None) -> CvConfig:
     raw = yaml.safe_load((path or settings.config_path).read_text(encoding="utf-8")) or {}
     return CvConfig.model_validate(raw.get("cv") or {})

@@ -15,26 +15,29 @@ export function looksLikeApplicationUrl(url: string): boolean {
   }
 }
 
-/** The scanned fields as the server's FormField (ids tagged with their frame; options as labels). */
+/** One scanned field as the server's FormField (id tagged with its frame; options as labels). */
+export function toFormField(frameId: number, f: ScannedField) {
+  return {
+    id: `${frameId}:${f.id}`,
+    kind: f.kind,
+    label: f.label,
+    hint: f.hint,
+    name: f.name,
+    element_id: f.element_id,
+    autocomplete: f.autocomplete,
+    placeholder: f.placeholder,
+    section: f.section,
+    input_type: f.input_type,
+    required: f.required,
+    has_value: f.has_value,
+    maxlength: f.maxlength,
+    fingerprint: f.fingerprint,
+    options: f.options.map((o) => o.label),
+    skip: f.skip,
+  };
+}
+
+/** The scanned fields of every frame. */
 export function toFormFields(frames: FrameScan[]) {
-  return frames.flatMap(({ frameId, scan }) =>
-    scan.fields.map((f: ScannedField) => ({
-      id: `${frameId}:${f.id}`,
-      kind: f.kind,
-      label: f.label,
-      hint: f.hint,
-      name: f.name,
-      element_id: f.element_id,
-      autocomplete: f.autocomplete,
-      placeholder: f.placeholder,
-      section: f.section,
-      input_type: f.input_type,
-      required: f.required,
-      has_value: f.has_value,
-      maxlength: f.maxlength,
-      fingerprint: f.fingerprint,
-      options: f.options.map((o) => o.label),
-      skip: f.skip,
-    })),
-  );
+  return frames.flatMap(({ frameId, scan }) => scan.fields.map((f) => toFormField(frameId, f)));
 }

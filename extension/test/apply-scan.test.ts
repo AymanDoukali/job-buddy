@@ -4,7 +4,7 @@ import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { scanForm } from '../src/apply/scan';
 import { skipReason } from '../src/apply/safety';
-import { DEFAULT_SETTINGS, siteAllowed, withSite } from '../src/apply/settings';
+import { DEFAULT_SETTINGS, aiDraftsOn, siteAllowed, withSite } from '../src/apply/settings';
 import { stripMarkers } from '../src/apply/labels';
 import { hash } from '../src/apply/text';
 import type { ScannedField } from '../src/apply/types';
@@ -211,6 +211,26 @@ describe('French generic form', () => {
   });
 });
 
+describe('collapsed sections', () => {
+  const { result } = scan('collapsed-sections.html', 'https://recrutement.example.fr/offre/1');
+  const f = result.fields;
+
+  it('scans a field inside a closed <details> (the optional recruiter message)', () => {
+    const msg = f.find((x) => x.name === 'message');
+    expect(msg).toBeDefined();
+    expect(msg).toMatchObject({ kind: 'textarea', label: 'Pour personnaliser votre message au recruteur cliquez ici !' });
+  });
+
+  it('still leaves out a step hidden with display:none', () => {
+    expect(f.some((x) => x.name === 'later')).toBe(false);
+  });
+
+  it('reads the placeholder-labelled contact fields and the CV upload with its size limit in the label', () => {
+    expect(f.map((x) => x.name)).toEqual(['prenom', 'nom', 'email', 'tel', 'cv', 'message']);
+    expect(by(f, 'Votre CV - Format : PDF, doc, jpg, png | max : 2 Mo')).toMatchObject({ kind: 'file', required: true });
+  });
+});
+
 describe('page with an embedded form', () => {
   const { result } = scan('embedded-iframe.html', 'https://careers.example.com/data-engineer');
 
@@ -291,5 +311,18 @@ describe('autofill settings', () => {
   it('does not store a site that is back at its default', () => {
     const on = withSite(DEFAULT_SETTINGS, 'linkedin', true);
     expect(withSite(on, 'linkedin', false).sites).toEqual({});
+  });
+});
+
+describe('AI drafts setting', () => {
+  it('is on by default, and for settings saved before it existed', () => {
+    expect(aiDraftsOn(DEFAULT_SETTINGS)).toBe(true);
+    expect(aiDraftsOn({ enabled: true, sites: {} })).toBe(true);
+  });
+
+  it('can be turned off, and the choice survives switching a site', () => {
+    const off = { ...DEFAULT_SETTINGS, aiDrafts: false };
+    expect(aiDraftsOn(off)).toBe(false);
+    expect(aiDraftsOn(withSite(off, 'linkedin', true))).toBe(false);
   });
 });

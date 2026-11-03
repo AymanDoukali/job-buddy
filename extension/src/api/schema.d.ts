@@ -299,6 +299,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{job_id}/apply/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft
+         * @description Let the AI answer ONE open or unrecognised multiple-choice question from the profile's facts.
+         *
+         *     Sensitive questions, consent boxes, files and anything the profile or a saved answer can answer
+         *     are refused (422). Identity and preferences are never sent. The answer is checked before it is
+         *     returned and is always a suggestion for the user to read.
+         */
+        post: operations["draft_jobs__job_id__apply_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/apply/answers": {
         parameters: {
             query?: never;
@@ -847,6 +871,18 @@ export interface components {
             evidence_ids: string[];
             /** Grounded */
             grounded: boolean;
+        };
+        /**
+         * DraftIn
+         * @description One question to answer with the AI.
+         */
+        DraftIn: {
+            field: components["schemas"]["FormField"];
+            /**
+             * Regenerate
+             * @default false
+             */
+            regenerate: boolean;
         };
         /** Education */
         Education: {
@@ -1649,6 +1685,10 @@ export interface components {
             draft_id?: number | null;
             /** Cv Kind */
             cv_kind?: ("tailored" | "master") | null;
+            /** Ai */
+            ai?: ("draft" | "choose") | null;
+            /** Evidence */
+            evidence?: string[];
         };
         /** RequirementOut */
         RequirementOut: {
@@ -2418,6 +2458,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draft_jobs__job_id__apply_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
                 };
             };
             /** @description Validation Error */

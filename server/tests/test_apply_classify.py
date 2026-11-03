@@ -162,6 +162,32 @@ def test_consent_checkboxes(label, expected):
     assert g.consent is True
 
 
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Have you worked with Python in production?",
+        "Have you ever worked with Docker?",
+        "Have you worked on large codebases?",
+    ],
+)
+def test_experience_questions_are_not_the_previous_employee_question(label):
+    assert key(label, "radio") == "unknown"
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Have you previously worked at Acme?",
+        "Have you ever worked for us?",
+        "Have you been employed here before?",
+        "Avez-vous déjà travaillé chez nous ?",
+        "Are you a former employee?",
+    ],
+)
+def test_the_previous_employee_question_is_still_recognised(label):
+    assert key(label, "radio") == "question.previous_employee"
+
+
 def test_unrelated_checkbox_is_not_consent():
     assert key("Open to relocation", "checkbox") == "pref.relocation"
 
@@ -192,6 +218,51 @@ def test_negative_patterns_avoid_wrong_matches():
     assert key("Email du recruteur") != "identity.email"
     assert key("Prénom du parrain") != "identity.first_name"
     assert key("Phone country code") == "identity.phone_country"
+
+
+@pytest.mark.parametrize(
+    ("label", "kind"),
+    [
+        ("Emergency contact phone", "tel"),
+        ("Manager's phone number", "tel"),
+        ("Referee phone number", "tel"),
+        ("Téléphone de la personne à contacter en cas d'urgence", "tel"),
+        ("Recruiter's email", "email"),
+        ("Email du référent", "email"),
+        ("Manager's email", "email"),
+        ("Company email", "email"),
+        ("Company city", "text"),
+        ("Ville de l'entreprise", "text"),
+        ("Nom du recruteur", "text"),
+    ],
+)
+def test_someone_elses_details_are_never_the_candidates(label, kind):
+    """An email- or phone-typed field that names another person or the company must not get the
+    candidate's own email or phone, whatever its control type says."""
+    g = classify_field(field(label, kind))
+    assert g.key not in {
+        "identity.email",
+        "identity.phone",
+        "identity.city",
+        "identity.last_name",
+        "identity.first_name",
+    }
+
+
+def test_the_control_type_still_answers_when_the_label_says_nothing_about_someone_else():
+    assert key("Contact", "email") == "identity.email"
+    assert key("", "tel") == "identity.phone"
+    assert key("Your phone", "tel") == "identity.phone"
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["City of birth", "Place of birth", "Birthplace", "Country of birth", "Ville de naissance"],
+)
+def test_the_place_of_birth_is_a_sensitive_question(label):
+    g = classify_field(field(label))
+    assert g.sensitive is True
+    assert g.key == "sensitive.other"
 
 
 def test_a_bare_name_is_settled_with_the_rest_of_the_form():

@@ -8,6 +8,7 @@ import type {
   MatchSummary,
   PingOut,
   ProfileOut,
+  Proposal,
   ProfileResult,
   Request,
 } from '../src/api/protocol';
@@ -24,6 +25,7 @@ type PlanOut = components['schemas']['PlanOut'];
 type AnswerOut = components['schemas']['AnswerOut'];
 
 const MATCH_TIMEOUT_MS = 120_000;
+const DRAFT_TIMEOUT_MS = 240_000;
 // The whole pipeline: about ten strong-model calls (some in parallel), a review round and several
 // LaTeX builds.
 const CV_TIMEOUT_MS = 600_000;
@@ -191,6 +193,12 @@ async function handle(req: Request) {
     case 'answers:delete': {
       const res = await api<void>(`/apply/answers/${req.id}`, { method: 'DELETE' });
       return res.ok ? { ok: true } : { ok: false, message: formatFailure(res) };
+    }
+    case 'apply:draft': {
+      const body = JSON.stringify({ field: req.field, regenerate: req.regenerate ?? false });
+      // A strong model writes, then another call judges: far slower than a local request.
+      const res = await api<Proposal>(`/jobs/${req.jobId}/apply/draft`, { method: 'POST', body }, DRAFT_TIMEOUT_MS);
+      return res.ok ? { ok: true, proposal: res.data } : { ok: false, message: formatFailure(res) };
     }
     case 'apply:fill':
       return fillFrame(req.tabId, req.frameId, req.items);

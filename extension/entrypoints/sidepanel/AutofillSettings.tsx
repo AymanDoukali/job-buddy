@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { autofillItem } from '../../src/api/storage';
-import { DEFAULT_SETTINGS, SITE_DEFAULTS, SITE_LABELS, siteAllowed, withSite, type AutofillSettings } from '../../src/apply/settings';
+import {
+  DEFAULT_SETTINGS,
+  SITE_DEFAULTS,
+  SITE_LABELS,
+  aiDraftsOn,
+  siteAllowed,
+  withSite,
+  type AutofillSettings,
+} from '../../src/apply/settings';
 import type { Site } from '../../src/extractors/types';
 import { Icon } from '../../src/ui/Icon';
 import { Switch } from '../../src/ui/kit';
@@ -33,6 +41,22 @@ export function AutofillSettingsCard() {
       <div className="row">
         <span className="grow">Autofill</span>
         <Switch label="Autofill" checked={settings.enabled} onChange={(enabled) => save({ ...settings, enabled })} />
+      </div>
+      <div className="row">
+        <span className="grow">
+          Let the AI draft answers to open questions
+          <span className="hint">
+            {' '}
+            (motivation, cover letter; written only from your profile's facts, never your name or contact details, and checked
+            before you see them)
+          </span>
+        </span>
+        <Switch
+          label="AI drafts"
+          checked={aiDraftsOn(settings)}
+          disabled={!settings.enabled}
+          onChange={(aiDrafts) => save({ ...settings, aiDrafts })}
+        />
       </div>
       <ul className="site-list">
         {SITES.map((site) => (
