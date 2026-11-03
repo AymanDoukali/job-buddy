@@ -2,12 +2,20 @@
 answer to the control. Pure and deterministic; nothing leaves the machine and no AI is involved."""
 
 import re
+from dataclasses import dataclass, field
 
 from app.apply.classify import classify_form
-from app.apply.options import choose
+from app.apply.options import candidates, choose
 from app.apply.rules import Raw, resolve
 from app.apply.schemas import FieldGuess, FormField, PlanOut, Proposal
 from app.profile_schema import Profile
+
+# Topics whose answer does not change with the wording of the question, so one saved answer serves
+# every form. Everything else is remembered per exact question: "Are you authorized to work?" and
+# "Do you need sponsorship?" have opposite answers for the same person.
+STABLE_TOPICS = frozenset(
+    {"sensitive.gender", "sensitive.birthdate", "sensitive.nationality", "identity.salutation"}
+)
 
 _CHOICE = {"select", "radio", "combobox"}
 _TEXTLIKE = {"text", "email", "tel", "url", "number", "textarea"}
@@ -15,10 +23,27 @@ _MAX_ALTERNATIVES = 12
 
 _ASK = {
     "text.": "An open question: AI drafts come in a later step. Write it yourself for now.",
-    "documents.": "Attach the file yourself (uploading your CV comes in a later step).",
-    "pref.": "No answer stored for this yet.",
-    "source.": "No answer stored for this yet.",
+    "documents.": "Attach this file yourself.",
+    "pref.": "No saved answer yet: give one and it can be remembered.",
+    "source.": "No saved answer yet: give one and it can be remembered.",
 }
+
+
+@dataclass(frozen=True)
+class Saved:
+    """An answer the user gave before (see StandingAnswer)."""
+
+    value: str | None = None
+    values: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class CvAttachment:
+    """The CV that can go into an upload field: the job's tailored CV, else the original one."""
+
+    filename: str
+    fresh: bool  # False: the profile, job or master changed since it was tailored
+    draft_id: int | None = None  # None: the ORIGINAL (master) CV, no tailored one exists
 
 
 def _ask_note(key: str) -> str:
@@ -46,9 +71,12 @@ def _needs_input(f: FormField, g: FieldGuess, note: str = "") -> Proposal:
     )
 
 
-def _fit(f: FormField, g: FieldGuess, raw: Raw) -> Proposal:
-    """Fit what the profile says to the control it goes into."""
-    review = raw.review or g.confidence < 0.9 or f.has_value
+def _fit(f: FormField, g: FieldGuess, raw: Raw, *, trusted: bool = False) -> Proposal:
+    """Fit an answer (from the profile, or one the user saved) to the control it goes into.
+
+    `trusted`: the user gave this answer for exactly this kind of question, so the classifier's
+    confidence does not matter."""
+    review = raw.review or (g.confidence < 0.9 and not trusted) or f.has_value
     status = "review" if review else "ready"
     note = raw.note
     if f.has_value:
@@ -93,7 +121,78 @@ def _fit(f: FormField, g: FieldGuess, raw: Raw) -> Proposal:
     return _needs_input(f, g)
 
 
-def propose(f: FormField, g: FieldGuess, profile: Profile, company: str | None) -> Proposal:
+def _saved_for(f: FormField, g: FieldGuess, saved: dict[str, Saved]) -> Saved | None:
+    """This exact question first, then (stable topics only) the topic."""
+    found = saved.get(f"q:{f.fingerprint}") if f.fingerprint else None
+    if found is None and g.key in STABLE_TOPICS:
+        found = saved.get(f"t:{g.key}")
+    return found
+
+
+def _from_saved(f: FormField, g: FieldGuess, answer: Saved) -> Proposal:
+    if f.kind == "checkbox-group":
+        raw = Raw(texts=answer.values, source="saved answer", note="your saved answer")
+    else:
+        text = answer.value or (answer.values[0] if answer.values else None)
+        raw = Raw(
+            text,
+            wordings=candidates(text) if text else None,
+            source="saved answer",
+            note="your saved answer",
+        )
+    proposal = _fit(f, g, raw, trusted=True)
+    if proposal.status == "needs_input" and (answer.value or answer.values):
+        shown = answer.value or ", ".join(answer.values)
+        proposal.note = f"Your saved answer “{shown}” does not fit this form: choose one."
+    return proposal
+
+
+def _file(f: FormField, g: FieldGuess, cv: CvAttachment | None) -> Proposal:
+    """Only the user's own CV goes into an upload field, and only into one that asks for a CV."""
+    if g.key != "documents.resume":
+        return _base(f, g, status="unsupported", note=_ask_note("documents."))
+    if cv is None:
+        return _base(
+            f,
+            g,
+            status="needs_input",
+            note="No CV to attach: import your master CV (Edit profile & master CV) or tailor "
+            "one in the CV tab, then scan again.",
+        )
+    attached = "; a file is already attached" if f.has_value else ""
+    status = "ready" if cv.fresh and not f.has_value else "review"
+    if cv.draft_id is None:
+        return _base(
+            f,
+            g,
+            status=status,
+            value=cv.filename,
+            cv_kind="master",
+            source="master CV",
+            note="No tailored CV for this job: your ORIGINAL CV will be attached. Make a tailored "
+            "one in the CV tab and scan again for a version adapted to this job" + attached,
+        )
+    note = "your tailored CV" if cv.fresh else "this CV is out of date: tailor it again first"
+    return _base(
+        f,
+        g,
+        status=status,
+        value=cv.filename,
+        draft_id=cv.draft_id,
+        cv_kind="tailored",
+        source=f"CV draft {cv.draft_id}",
+        note=note + attached,
+    )
+
+
+def propose(
+    f: FormField,
+    g: FieldGuess,
+    profile: Profile,
+    company: str | None,
+    saved: dict[str, Saved] | None = None,
+    cv: CvAttachment | None = None,
+) -> Proposal:
     if g.skip:
         return _base(
             f, g, status="skipped", skip=g.skip, note="Never filled: " + g.skip.replace("-", " ")
@@ -105,10 +204,13 @@ def propose(f: FormField, g: FieldGuess, profile: Profile, company: str | None) 
             status="user_only",
             note="Consent is yours to give: tick it yourself if you agree.",
         )
+    if f.kind == "file":
+        return _file(f, g, cv)
+    answer = _saved_for(f, g, saved or {})
+    if answer is not None:
+        return _from_saved(f, g, answer)
     if g.sensitive:
         return _needs_input(f, g, "You decide this one: Job Buddy never guesses it.")
-    if f.kind == "file":
-        return _base(f, g, status="unsupported", note=_ask_note("documents."))
     raw = resolve(g.key, f, profile, company)
     if raw is None:
         return _needs_input(f, g)
@@ -116,10 +218,17 @@ def propose(f: FormField, g: FieldGuess, profile: Profile, company: str | None) 
 
 
 def build_plan(
-    fields: list[FormField], profile: Profile, company: str | None, version: int
+    fields: list[FormField],
+    profile: Profile,
+    company: str | None,
+    version: int,
+    saved: dict[str, Saved] | None = None,
+    cv: CvAttachment | None = None,
 ) -> PlanOut:
     guesses = classify_form(fields)
     return PlanOut(
-        proposals=[propose(f, g, profile, company) for f, g in zip(fields, guesses, strict=True)],
+        proposals=[
+            propose(f, g, profile, company, saved, cv) for f, g in zip(fields, guesses, strict=True)
+        ],
         profile_version=version,
     )

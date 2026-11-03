@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Proposal } from '../src/api/protocol';
 import {
+  answersToSave,
   buildItems,
   countWillFill,
   hasAnswer,
   initialEdit,
   initialEdits,
+  neededFiles,
+  usesOriginalCv,
+  rememberable,
   rowsOf,
   summarize,
   willFill,
@@ -97,18 +101,18 @@ describe('initial edits', () => {
 describe('what will be filled', () => {
   it('needs both the user\'s tick and an answer', () => {
     const r = rows([field({})], [proposal({})])[0]!;
-    expect(willFill(r, { accepted: true, value: 'Camille', values: [], checked: false })).toBe(true);
-    expect(willFill(r, { accepted: false, value: 'Camille', values: [], checked: false })).toBe(false);
-    expect(willFill(r, { accepted: true, value: '  ', values: [], checked: false })).toBe(false);
+    expect(willFill(r, { accepted: true, value: 'Camille', values: [], checked: false, remember: false })).toBe(true);
+    expect(willFill(r, { accepted: false, value: 'Camille', values: [], checked: false, remember: false })).toBe(false);
+    expect(willFill(r, { accepted: true, value: '  ', values: [], checked: false, remember: false })).toBe(false);
   });
 
   it('reads the answer from the right place for each kind', () => {
     const group = rows([field({ kind: 'checkbox-group' })], [])[0]!;
-    expect(hasAnswer(group, { accepted: true, value: '', values: ['A'], checked: false })).toBe(true);
-    expect(hasAnswer(group, { accepted: true, value: 'x', values: [], checked: false })).toBe(false);
+    expect(hasAnswer(group, { accepted: true, value: '', values: ['A'], checked: false, remember: false })).toBe(true);
+    expect(hasAnswer(group, { accepted: true, value: 'x', values: [], checked: false, remember: false })).toBe(false);
     const box = rows([field({ kind: 'checkbox' })], [])[0]!;
-    expect(hasAnswer(box, { accepted: true, value: '', values: [], checked: true })).toBe(true);
-    expect(hasAnswer(box, { accepted: true, value: '', values: [], checked: false })).toBe(false);
+    expect(hasAnswer(box, { accepted: true, value: '', values: [], checked: true, remember: false })).toBe(true);
+    expect(hasAnswer(box, { accepted: true, value: '', values: [], checked: false, remember: false })).toBe(false);
   });
 
   it('builds the requests per frame, with overwrite only for fields that were already filled', () => {
@@ -121,7 +125,7 @@ describe('what will be filled', () => {
     ];
     const r = rows(f, []);
     const edits = Object.fromEntries(
-      r.map((x) => [x.key, { accepted: true, value: 'v', values: ['A', 'B'], checked: true }]),
+      r.map((x) => [x.key, { accepted: true, value: 'v', values: ['A', 'B'], checked: true, remember: false }]),
     );
     edits['0:f4']!.accepted = false;
     const items = buildItems(r, edits).get(0)!;
@@ -135,8 +139,91 @@ describe('what will be filled', () => {
 
   it('never sends a skipped field, even if the user ticked it', () => {
     const r = rows([field({ id: 'f0', skip: 'payment' })], [proposal({ id: '0:f0', status: 'skipped' })]);
-    const edits = { '0:f0': { accepted: true, value: '4242', values: [], checked: false } };
+    const edits = { '0:f0': { accepted: true, value: '4242', values: [], checked: false, remember: false } };
     expect(buildItems(r, edits).size).toBe(0);
+  });
+});
+
+describe('uploading the tailored CV', () => {
+  const cvRow = (patch: Partial<Proposal> = {}) =>
+    rows([field({ id: 'f0', kind: 'file', label: 'Votre CV' })], [proposal({ id: '0:f0', key: 'documents.resume', value: 'CV-Acme.pdf', draft_id: 7, cv_kind: 'tailored', ...patch })])[0]!;
+
+  it('is writable only when there is a CV to attach, and is pre-accepted when it is fresh', () => {
+    expect(writable(cvRow())).toBe(true);
+    expect(initialEdit(cvRow()).accepted).toBe(true);
+    expect(initialEdit(cvRow({ status: 'review' })).accepted).toBe(false);
+    const none = rows([field({ id: 'f0', kind: 'file' })], [proposal({ id: '0:f0', status: 'needs_input', value: null })])[0]!;
+    expect(writable(none)).toBe(false);
+  });
+
+  it('asks for the right file and attaches it under the name the plan chose', () => {
+    const r = [cvRow()];
+    const edits = initialEdits(r);
+    expect(neededFiles(r, edits)).toEqual([{ ref: 'draft:7', draftId: 7, name: 'CV-Acme.pdf', kind: 'tailored' }]);
+    const file = { name: 'CV-Acme.pdf', mime: 'application/pdf', base64: 'AAAA' };
+    expect(buildItems(r, edits, new Map([['draft:7', file]])).get(0)).toEqual([{ id: 'f0', overwrite: false, file }]);
+    // PDF could not be fetched: nothing to attach, nothing sent
+    expect(buildItems(r, edits, new Map()).size).toBe(0);
+    expect(usesOriginalCv(r, edits)).toBe(false);
+  });
+
+  it('does not ask for a CV the user did not tick', () => {
+    const r = [cvRow({ status: 'review' })];
+    expect(neededFiles(r, initialEdits(r))).toEqual([]);
+  });
+
+  it('falls back to the original CV and says so', () => {
+    const r = [cvRow({ cv_kind: 'master', draft_id: null, value: 'CV-Camille-Dupont.pdf', source: 'master CV' })];
+    const edits = initialEdits(r);
+    expect(writable(r[0]!)).toBe(true);
+    expect(edits['0:f0']!.accepted).toBe(true);
+    expect(neededFiles(r, edits)).toEqual([{ ref: 'master', draftId: null, name: 'CV-Camille-Dupont.pdf', kind: 'master' }]);
+    expect(usesOriginalCv(r, edits)).toBe(true);
+    const file = { name: 'CV-Camille-Dupont.pdf', mime: 'application/pdf', base64: 'AAAA' };
+    expect(buildItems(r, edits, new Map([['master', file]])).get(0)).toEqual([{ id: 'f0', overwrite: false, file }]);
+  });
+
+  it('does not announce the original CV when its row is not ticked', () => {
+    const r = [cvRow({ cv_kind: 'master', draft_id: null, status: 'review' })];
+    expect(usesOriginalCv(r, initialEdits(r))).toBe(false);
+  });
+});
+
+describe('remembering answers', () => {
+  const ask = (patch: Partial<Proposal> = {}, f: Partial<ScannedField> = {}) =>
+    rows(
+      [field({ id: 'f0', kind: 'select', label: 'Authorized to work?', fingerprint: 'aa11', options: [{ value: 'y', label: 'Yes' }], ...f })],
+      [proposal({ id: '0:f0', key: 'sensitive.work_authorization', status: 'needs_input', value: null, sensitive: true, ...patch })],
+    )[0]!;
+
+  it('only offers to remember answers the profile cannot give', () => {
+    expect(rememberable(ask())).toBe(true);
+    expect(rememberable(ask({ sensitive: false, status: 'ready', source: 'identity.email' }))).toBe(false); // from the profile
+    expect(rememberable(ask({ status: 'ready', source: 'saved answer' }))).toBe(true);
+    expect(rememberable(ask({ consent: true }))).toBe(false);
+    expect(rememberable(ask({}, { kind: 'file' }))).toBe(false);
+  });
+
+  it('saves only ticked, written answers, per question', () => {
+    const r = [ask()];
+    const edits = { '0:f0': { accepted: true, value: 'Yes', values: [], checked: false, remember: true } };
+    expect(answersToSave(r, edits, new Set(['0:f0']))).toEqual([
+      { fingerprint: 'aa11', topic: 'sensitive.work_authorization', label: 'Authorized to work?', value: 'Yes', values: [] },
+    ]);
+    expect(answersToSave(r, edits, new Set())).toEqual([]); // not written into the page
+    expect(answersToSave(r, { '0:f0': { ...edits['0:f0']!, remember: false } }, new Set(['0:f0']))).toEqual([]);
+  });
+
+  it('saves a checkbox group as its list of options', () => {
+    const r = [ask({}, { kind: 'checkbox-group' })];
+    const edits = { '0:f0': { accepted: true, value: '', values: ['A', 'B'], checked: false, remember: true } };
+    expect(answersToSave(r, edits, new Set(['0:f0']))[0]).toMatchObject({ value: null, values: ['A', 'B'] });
+  });
+
+  it('cannot save a question without a fingerprint', () => {
+    const r = [ask({}, { fingerprint: '' })];
+    const edits = { '0:f0': { accepted: true, value: 'Yes', values: [], checked: false, remember: true } };
+    expect(answersToSave(r, edits, new Set(['0:f0']))).toEqual([]);
   });
 });
 

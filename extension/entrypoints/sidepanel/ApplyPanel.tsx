@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { send, type JobOut, type Proposal } from '../../src/api/protocol';
 import { autofillItem } from '../../src/api/storage';
-import type { FillResult } from '../../src/apply/fill';
+import type { FillFile, FillResult } from '../../src/apply/fill';
 import { formatScans } from '../../src/apply/format';
 import {
+  answersToSave,
   buildItems,
   countWillFill,
   hasAnswer,
   initialEdits,
   isConsent,
+  isFile,
+  neededFiles,
+  rememberable,
   rowsOf,
   summarize,
+  usesOriginalCv,
   writable,
   type Edit,
   type Row,
@@ -71,6 +76,15 @@ function StatusBadges({ proposal }: { proposal?: Proposal }) {
 function Control({ row, edit, set }: { row: Row; edit: Edit; set: (patch: Partial<Edit>) => void }) {
   const f = row.field;
   const label = f.label || 'field';
+  if (isFile(row)) {
+    const original = row.proposal?.cv_kind === 'master';
+    return (
+      <p className="attach">
+        <strong>Attach:</strong> {row.proposal?.value}{' '}
+        <Badge tone={original ? 'warn' : 'ok'}>{original ? 'your original CV' : 'tailored CV'}</Badge>
+      </p>
+    );
+  }
   if (isConsent(row) || f.kind === 'checkbox') {
     return (
       <label className="check">
@@ -179,6 +193,12 @@ function FieldRow({
         {out && <Badge tone={out.tone}>{out.text}</Badge>}
       </div>
       {can && <Control row={row} edit={edit} set={set} />}
+      {rememberable(row) && hasAnswer(row, { ...edit, accepted: true }) && (
+        <label className="check remember">
+          <input type="checkbox" checked={edit.remember} onChange={(e) => set({ remember: e.target.checked })} />
+          Remember this answer for next time
+        </label>
+      )}
       {(note || outcome?.detail) && <p className="hint field-note">{[outcome?.detail, note].filter(Boolean).join(' · ')}</p>}
     </li>
   );
@@ -238,7 +258,13 @@ export function ApplyPanel({ job }: { job: JobOut }) {
     await scan();
   };
 
-  const patch = (key: string, p: Partial<Edit>) => setEdits((e) => ({ ...e, [key]: { ...e[key]!, ...p } }));
+  // Typing or choosing an answer to a question the profile cannot answer offers to remember it (ticked by default).
+  const patch = (row: Row, p: Partial<Edit>) =>
+    setEdits((e) => {
+      const changed = p.value !== undefined || p.values !== undefined;
+      const remember = p.remember ?? (changed && rememberable(row) ? true : e[row.key]!.remember);
+      return { ...e, [row.key]: { ...e[row.key]!, ...p, remember } };
+    });
 
   const rows = view.kind === 'scanned' ? view.rows : [];
   const toFill = useMemo(() => countWillFill(rows, edits), [rows, edits]);
@@ -251,7 +277,21 @@ export function ApplyPanel({ job }: { job: JobOut }) {
     const next: Record<string, FillResult> = {};
     const frames: number[] = [];
     let failure = '';
-    for (const [frameId, items] of buildItems(view.rows, edits)) {
+
+    // The CV comes from the local server: the job's tailored PDF, or the original CV. The file is named
+    // as the plan said (CV-Company-Title.pdf), not by an internal id, since the employer sees the name.
+    const files = new Map<string, FillFile>();
+    for (const need of neededFiles(view.rows, edits)) {
+      const res =
+        need.kind === 'master'
+          ? await send({ type: 'master:file' })
+          : await send({ type: 'cv:file', draftId: need.draftId!, kind: 'pdf' });
+      if (res.ok) files.set(need.ref, { name: need.name, mime: res.mime, base64: res.base64 });
+      else failure = `Could not get your CV: ${res.message}`;
+    }
+    const original = usesOriginalCv(view.rows, edits);
+
+    for (const [frameId, items] of buildItems(view.rows, edits, files)) {
       const res = await send({ type: 'apply:fill', tabId, frameId, items });
       if (!res.ok) {
         failure = res.message;
@@ -263,9 +303,20 @@ export function ApplyPanel({ job }: { job: JobOut }) {
         next[`${frameId}:${r.id}`] = r;
       }
     }
+
+    // Answers the user typed for questions the profile cannot answer are kept for next time.
+    const filled = new Set(Object.entries(next).filter(([, r]) => r.status === 'filled').map(([k]) => k));
+    const toSave = answersToSave(view.rows, edits, filled);
+    let saved = '';
+    if (toSave.length > 0) {
+      const res = await send({ type: 'answers:save', answers: toSave });
+      saved = res.ok ? ` ${toSave.length} answer${toSave.length === 1 ? '' : 's'} saved for next time.` : ` Could not save answers: ${res.message}`;
+    }
+
     setOutcomes(next);
     setFilledFrames(frames);
-    setMessage(failure || `${summarize(all)}. Check the form, then press the site's own button to send it.`);
+    const cvNote = original && !failure ? ' Your original CV was attached (no tailored CV for this job).' : '';
+    setMessage(failure || `${summarize(all)}.${cvNote} Check the form, then press the site's own button to send it.${saved}`);
     setFilling(false);
   };
 
@@ -326,9 +377,9 @@ export function ApplyPanel({ job }: { job: JobOut }) {
                   <SectionHeading key={row.key} heading={row.field.section !== rows[i - 1]?.field.section ? row.field.section : ''}>
                     <FieldRow
                       row={row}
-                      edit={edits[row.key] ?? { accepted: false, value: '', values: [], checked: false }}
+                      edit={edits[row.key] ?? { accepted: false, value: '', values: [], checked: false, remember: false }}
                       outcome={outcomes[row.key]}
-                      set={(p) => patch(row.key, p)}
+                      set={(p) => patch(row, p)}
                       onHover={hover}
                     />
                   </SectionHeading>
@@ -401,6 +452,12 @@ function Result({
         </Alert>
       )}
       {view.planError && <Alert tone="warn">Fields were read but no values could be proposed: {view.planError}</Alert>}
+      {view.rows.some((r) => r.proposal?.cv_kind === 'master') && (
+        <Alert tone="info">
+          There is no tailored CV for this job, so your <strong>original CV</strong> will be attached. For a version adapted to
+          this job, tailor one in the CV tab and scan again.
+        </Alert>
+      )}
 
       {total === 0 ? (
         <Empty icon="clipboard" title="No application form found on this page">

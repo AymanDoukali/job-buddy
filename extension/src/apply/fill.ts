@@ -5,15 +5,21 @@ import type { ScannedField } from './types';
 /**
  * Writing the user's validated values into the page. Rules that never bend:
  * - only fields the user accepted in the panel, only with the value the panel sent;
- * - never a password/hidden/file/button control, never a field Job Buddy marked as skipped;
+ * - never a password/hidden/button control, never a field Job Buddy marked as skipped; a file input only
+ *   receives the tailored CV the user chose to attach;
  * - a field that already holds text is left alone unless the user explicitly chose to overwrite it;
  * - the only elements ever clicked are the radio/checkbox/option controls of a field being filled
  *   (a click is how a radio or checkbox changes its value); never a button, link or submit;
  * - nothing is typed key by key or disguised: values are set and the usual input/change events fire.
  */
 
+/** A file the user chose to attach (their tailored CV), as the background fetched it from the local server. */
+export type FillFile = { name: string; mime: string; base64: string };
+
 export type FillItem = {
   id: string;
+  /** The file for an upload field. */
+  file?: FillFile;
   /** Text, or the option's text for a select/radio/combobox. */
   value?: string | null;
   /** Option texts to tick in a checkbox group. */
@@ -59,12 +65,14 @@ function announce(el: Element) {
 
 const BLOCKED_TYPES = new Set(['password', 'hidden', 'file', 'submit', 'button', 'reset', 'image']);
 
-/** Why a control must not be written to, or null. */
-export function refusal(field: ScannedField, el: Element): string | null {
+/** Why a control must not be written to, or null. A file input is only open to a file the user chose to attach. */
+export function refusal(field: ScannedField, el: Element, allowFile = false): string | null {
   if (field.skip) return `never filled (${field.skip})`;
   if (!el.isConnected) return 'the field is no longer on the page';
   const type = (el.getAttribute('type') ?? '').toLowerCase();
-  if (el.tagName === 'INPUT' && BLOCKED_TYPES.has(type)) return `${type} fields are never filled`;
+  if (type === 'file' && allowFile && field.kind === 'file') {
+    // accepted below, by fillFile
+  } else if (el.tagName === 'INPUT' && BLOCKED_TYPES.has(type)) return `${type} fields are never filled`;
   if (el.tagName === 'BUTTON') return 'buttons are never touched';
   if ((el as HTMLInputElement).disabled || (el as HTMLInputElement).readOnly) return 'the field is disabled';
   return null;
@@ -169,6 +177,55 @@ async function fillCheckbox(el: HTMLInputElement, item: FillItem, undo: UndoEntr
   return el.checked === item.checked ? result(item.id, 'filled') : result(item.id, 'failed', 'the page did not keep it');
 }
 
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
+
+/** Does an `accept` attribute (".pdf,.doc", "application/pdf", "image/*") allow this file? Empty = anything. */
+export function accepts(accept: string, file: { name: string; mime: string }): boolean {
+  const tokens = accept
+    .toLowerCase()
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+  const name = file.name.toLowerCase();
+  const mime = file.mime.toLowerCase();
+  return tokens.some((t) =>
+    t.startsWith('.') ? name.endsWith(t) : t.endsWith('/*') ? mime.startsWith(t.slice(0, -1)) : t === mime,
+  );
+}
+
+function decode(base64: string): Uint8Array {
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+}
+
+/** Attach the user's tailored CV to an upload field: build a File and put it in the input's file list. */
+async function fillFile(field: ScannedField, el: HTMLInputElement, item: FillItem, undo: UndoEntry[]) {
+  const file = item.file;
+  if (!file) return result(item.id, 'refused', 'no file to attach');
+  if (!accepts(field.accept, file)) {
+    return result(item.id, 'failed', `this field does not accept ${file.name.split('.').pop()?.toUpperCase()} files (${field.accept})`);
+  }
+  if ((el.files?.length ?? 0) > 0 && !item.overwrite) return result(item.id, 'unchanged', 'a file is already attached');
+  const bytes = decode(file.base64);
+  if (bytes.length === 0 || bytes.length > MAX_FILE_BYTES) return result(item.id, 'failed', 'the file is empty or too large');
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([bytes as BlobPart], file.name, { type: file.mime }));
+  undo.push({
+    id: item.id,
+    restore: () => {
+      el.value = '';
+      announce(el);
+    },
+  });
+  el.files = transfer.files;
+  announce(el);
+  await wait(60);
+  const kept = el.files?.[0];
+  return kept && kept.name === file.name
+    ? result(item.id, 'filled')
+    : result(item.id, 'failed', 'the page did not keep the file');
+}
+
 /** The list of options a combobox opened (ARIA: aria-controls/aria-owns, else a listbox nearby). */
 function listboxFor(el: Element): Element | null {
   const root = el.getRootNode() as Document | ShadowRoot;
@@ -228,7 +285,7 @@ export async function fillField(
   if (!field || !members?.length) return result(item.id, 'missing', 'the field is no longer on the page');
   try {
     const first = members[0]!;
-    const blocked = refusal(field, first);
+    const blocked = refusal(field, first, Boolean(item.file));
     if (blocked) return result(item.id, 'refused', blocked);
     switch (field.kind) {
       case 'text':
@@ -250,7 +307,7 @@ export async function fillField(
       case 'combobox':
         return await fillCombobox(first as HTMLInputElement, item);
       case 'file':
-        return result(item.id, 'unsupported', 'attach files yourself for now');
+        return await fillFile(field, first as HTMLInputElement, item, undo);
     }
   } catch {
     return result(item.id, 'failed', 'the page refused the change');

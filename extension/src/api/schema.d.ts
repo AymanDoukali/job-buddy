@@ -234,6 +234,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cv-master/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Master Pdf
+         * @description The master CV as a PDF (built once per version of the master). Used to apply with the
+         *     original CV when no tailored one exists.
+         */
+        get: operations["get_master_pdf_cv_master_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/apply/classify": {
         parameters: {
             query?: never;
@@ -265,13 +286,55 @@ export interface paths {
         put?: never;
         /**
          * Plan
-         * @description Proposed values for a scanned form, from the profile only (no AI, nothing is stored).
+         * @description Proposed values for a scanned form, from the profile, the user's saved answers and a CV
+         *     (the job's tailored one, else the original). No AI, nothing is stored.
          *
          *     Identity fields are answered here and never leave the server; the extension decides what
          *     reaches the page after the user's review.
          */
         post: operations["plan_jobs__job_id__apply_plan_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/apply/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Answers
+         * @description Every answer remembered for next time (newest first).
+         */
+        get: operations["list_answers_apply_answers_get"];
+        /**
+         * Save Answers
+         * @description Remember what the user answered (only answers they ticked "remember" on are sent).
+         */
+        put: operations["save_answers_apply_answers_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/apply/answers/{answer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Answer */
+        delete: operations["delete_answer_apply_answers__answer_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -357,6 +420,56 @@ export interface components {
             chat_model?: string | null;
             /** Embedding Model */
             embedding_model?: string | null;
+        };
+        /**
+         * AnswerIn
+         * @description What the user answered, to remember for next time.
+         */
+        AnswerIn: {
+            /** Fingerprint */
+            fingerprint: string;
+            /**
+             * Topic
+             * @default unknown
+             */
+            topic: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Value */
+            value?: string | null;
+            /** Values */
+            values?: string[];
+        };
+        /** AnswerOut */
+        AnswerOut: {
+            /** Id */
+            id: number;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "question" | "topic";
+            /** Label */
+            label: string;
+            /** Topic */
+            topic: string;
+            /** Value */
+            value: string | null;
+            /** Values */
+            values: string[];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AnswersIn */
+        AnswersIn: {
+            /** Answers */
+            answers: components["schemas"]["AnswerIn"][];
         };
         /** AtsItem */
         AtsItem: {
@@ -926,6 +1039,11 @@ export interface components {
             has_value: boolean;
             /** Maxlength */
             maxlength?: number | null;
+            /**
+             * Fingerprint
+             * @default
+             */
+            fingerprint: string;
             /** Options */
             options?: string[];
             /** Skip */
@@ -1527,6 +1645,10 @@ export interface components {
             skip?: string | null;
             /** Alternatives */
             alternatives?: string[];
+            /** Draft Id */
+            draft_id?: number | null;
+            /** Cv Kind */
+            cv_kind?: ("tailored" | "master") | null;
         };
         /** RequirementOut */
         RequirementOut: {
@@ -2221,6 +2343,26 @@ export interface operations {
             };
         };
     };
+    get_master_pdf_cv_master_pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     classify_apply_classify_post: {
         parameters: {
             query?: never;
@@ -2277,6 +2419,88 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlanOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_answers_apply_answers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerOut"][];
+                };
+            };
+        };
+    };
+    save_answers_apply_answers_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswersIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_answer_apply_answers__answer_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                answer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

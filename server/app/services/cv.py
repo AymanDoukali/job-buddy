@@ -120,6 +120,25 @@ def draft_dir(draft_id: int) -> Path:
     return settings.cv_dir / str(draft_id)
 
 
+def master_pdf(cfg: CvConfig) -> Path:
+    """The user's ORIGINAL CV as a PDF: the master compiled as it is (no probe, no changes).
+
+    Cached under data/cv/master/ by the master's content hash, so it is built once per version of
+    the master and always matches the .tex it came from."""
+    master, master_hash = load_master(cfg)
+    cached = settings.cv_dir / "master" / f"{master_hash[:16]}.pdf"
+    if cached.is_file():
+        return cached
+    assets = collect_assets(master, cfg)
+    with tempfile.TemporaryDirectory(prefix="cvmaster") as work:
+        built = compile_source(master.source, Path(work), assets, cfg, probe=False)
+        if not built.ok or built.pdf is None:
+            raise CvError("compile-failed", built.error or "The master CV does not compile.")
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(built.pdf, cached)
+    return cached
+
+
 def _state(
     entries: list[CvEntry],
     layout: CvLayout,

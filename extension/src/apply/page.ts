@@ -32,6 +32,7 @@ export function toFormFields(frames: FrameScan[]) {
       required: f.required,
       has_value: f.has_value,
       maxlength: f.maxlength,
+      fingerprint: f.fingerprint,
       options: f.options.map((o) => o.label),
       skip: f.skip,
     })),

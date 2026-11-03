@@ -16,6 +16,8 @@ export type MasterInfo = components['schemas']['MasterInfo'];
 
 export type FormField = components['schemas']['FormField'];
 export type Proposal = components['schemas']['Proposal'];
+export type AnswerIn = components['schemas']['AnswerIn'];
+export type AnswerOut = components['schemas']['AnswerOut'];
 
 export type ProfileResult = { ok: true; data: ProfileOut } | { ok: false; message: string };
 
@@ -58,12 +60,16 @@ export type Request =
   | { type: 'cv:update'; draftId: number; edits: CvEdits }
   | { type: 'cv:file'; draftId: number; kind: 'pdf' | 'tex' }
   | { type: 'master:get' }
+  | { type: 'master:file' }
   | { type: 'master:put'; tex?: string; filename?: string; assets?: Record<string, string> }
   | { type: 'apply:scan'; tabId: number }
   | { type: 'apply:highlight'; tabId: number; frameId: number; id: string | null }
   | { type: 'apply:plan'; jobId: number; fields: FormField[] }
   | { type: 'apply:fill'; tabId: number; frameId: number; items: FillItem[] }
-  | { type: 'apply:undo'; tabId: number; frameId: number };
+  | { type: 'apply:undo'; tabId: number; frameId: number }
+  | { type: 'answers:list' }
+  | { type: 'answers:save'; answers: AnswerIn[] }
+  | { type: 'answers:delete'; id: number };
 
 export type ResponseMap = {
   status: ServerStatus;
@@ -91,12 +97,17 @@ export type ResponseMap = {
   /** The file as base64 (a service worker cannot make a blob URL); the panel turns it into one. */
   'cv:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };
   'master:get': { ok: true; info: MasterInfo } | { ok: false; message: string };
+  /** The original (master) CV as a PDF, base64. */
+  'master:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };
   'master:put': { ok: true; info: MasterInfo } | { ok: false; message: string };
   'apply:scan': ScanResponse;
   'apply:highlight': { ok: true };
   'apply:plan': { ok: true; proposals: Proposal[]; profileVersion: number } | { ok: false; message: string };
   'apply:fill': { ok: true; results: FillResult[] } | { ok: false; message: string };
   'apply:undo': { ok: true; restored: number } | { ok: false; message: string };
+  'answers:list': { ok: true; answers: AnswerOut[] } | { ok: false; message: string };
+  'answers:save': { ok: true; saved: number } | { ok: false; message: string };
+  'answers:delete': { ok: true } | { ok: false; message: string };
 };
 
 export function send<T extends Request>(req: T): Promise<ResponseMap[T['type']]> {

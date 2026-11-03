@@ -66,10 +66,13 @@ describe('toFormFields', () => {
     expect(out[0]).toMatchObject({ id: '3:f0', kind: 'select', options: ['France'], required: true });
   });
 
-  it('does not carry the fingerprint or any value', () => {
+  it('sends the fingerprint (it keys saved answers) but never a value or element', () => {
     const out = toFormFields(frames([field({})]));
-    expect(Object.keys(out[0]!)).not.toContain('fingerprint');
-    expect(Object.keys(out[0]!)).not.toContain('value');
+    expect(out[0]!.fingerprint).toBe('abc');
+    const keys = Object.keys(out[0]!);
+    for (const forbidden of ['value', 'values', 'element', 'elements', 'accept', 'multiple']) {
+      expect(keys).not.toContain(forbidden);
+    }
   });
 });
 

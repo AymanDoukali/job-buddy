@@ -88,7 +88,8 @@ def test_the_french_career_form_is_filled_from_the_profile():
     assert (out["b"].value, out["b"].status) == ("DUPONT", "ready")
     assert (out["c"].value, out["c"].status) == ("camille@example.com", "ready")
     assert (out["d"].value, out["d"].status) == ("+33 6 00 00 00 00", "ready")
-    assert out["e"].status == "unsupported"
+    assert out["e"].status == "needs_input"  # no tailored CV for this job yet
+    assert "CV tab" in out["e"].note
     assert out["a"].source == "identity.full_name"
     assert out["c"].source == "identity.email"
 

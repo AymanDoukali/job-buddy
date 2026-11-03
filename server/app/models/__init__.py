@@ -1,3 +1,4 @@
+from app.models.answers import StandingAnswer
 from app.models.cv import CvDraftRecord
 from app.models.job import Job
 from app.models.match import AICache, EmbeddingCache, JobMatch
@@ -12,4 +13,5 @@ __all__ = [
     "JobMatch",
     "ProfileVersion",
     "Setting",
+    "StandingAnswer",
 ]

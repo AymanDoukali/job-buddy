@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fillField, undoAll, type FillItem, type UndoEntry } from '../src/apply/fill';
+import { accepts, fillField, undoAll, type FillItem, type UndoEntry } from '../src/apply/fill';
 import { scanForm } from '../src/apply/scan';
 import type { ScannedField } from '../src/apply/types';
 
@@ -200,6 +200,78 @@ describe('custom dropdowns (react-select style)', () => {
     expect((await fillBy(page, 'Country', { value: 'Guinea' })).status).toBe('filled'); // one exact match
     const vague = dropdown(['South Korea', 'North Korea']);
     expect((await fillBy(vague, 'Country', { value: 'Korea' })).status).toBe('failed');
+  });
+});
+
+describe('attaching the tailored CV', () => {
+  const pdf = { name: 'CV-Acme.pdf', mime: 'application/pdf', base64: btoa('%PDF-1.4 fake') };
+
+  it('puts the file in the input and tells the page', async () => {
+    const page = load('french-generic.html');
+    const input = document.getElementById('cv') as HTMLInputElement;
+    const events: string[] = [];
+    input.addEventListener('change', () => events.push('change'));
+    const res = await fillBy(page, 'CV (PDF)', { file: pdf });
+    expect(res.detail).toBe('');
+    expect(res.status).toBe('filled');
+    expect(input.files?.[0]?.name).toBe('CV-Acme.pdf');
+    expect(input.files?.[0]?.type).toBe('application/pdf');
+    expect(await input.files![0]!.text()).toBe('%PDF-1.4 fake');
+    expect(events).toEqual(['change']);
+  });
+
+  it('only fills an upload field when a file was given', async () => {
+    const page = load('french-generic.html');
+    const res = await fillBy(page, 'CV (PDF)', { value: 'x' });
+    expect(res.status).toBe('refused');
+    expect((document.getElementById('cv') as HTMLInputElement).files?.length ?? 0).toBe(0);
+  });
+
+  it('never puts a file into a non-upload field, even if one is sent', async () => {
+    const page = load('french-generic.html');
+    const res = await fillBy(page, 'Prénom', { file: pdf });
+    expect(res.status).not.toBe('filled');
+    expect((document.getElementById('p') as HTMLInputElement).value).toBe('');
+  });
+
+  it('respects the accept list of the field', async () => {
+    const page = load('french-generic.html');
+    const res = await fillBy(page, 'CV (PDF)', { file: { ...pdf, name: 'cv.docx', mime: 'application/msword' } });
+    expect(res.status).toBe('failed');
+    expect(res.detail).toContain('.pdf');
+  });
+
+  it('keeps an already attached file unless told to overwrite', async () => {
+    const page = load('french-generic.html');
+    await fillBy(page, 'CV (PDF)', { file: pdf });
+    const again = await fillBy(page, 'CV (PDF)', { file: { ...pdf, name: 'other.pdf' } });
+    expect(again.status).toBe('unchanged');
+    const over = await fillBy(page, 'CV (PDF)', { file: { ...pdf, name: 'other.pdf' }, overwrite: true });
+    expect(over.status).toBe('filled');
+  });
+
+  it('can be undone', async () => {
+    const page = load('french-generic.html');
+    const undo: UndoEntry[] = [];
+    await fillBy(page, 'CV (PDF)', { file: pdf }, undo);
+    undoAll(undo);
+    expect((document.getElementById('cv') as HTMLInputElement).files?.length ?? 0).toBe(0);
+  });
+});
+
+describe('accept lists', () => {
+  const file = { name: 'CV.pdf', mime: 'application/pdf' };
+  it.each([
+    ['', true],
+    ['.pdf', true],
+    ['.PDF, .doc', true],
+    ['application/pdf', true],
+    ['application/*', true],
+    ['.doc,.docx', false],
+    ['image/*', false],
+    ['image/png,.jpg', false],
+  ])('%j -> %s', (accept, ok) => {
+    expect(accepts(accept, file)).toBe(ok);
   });
 });
 

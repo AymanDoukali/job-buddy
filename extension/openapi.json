@@ -766,6 +766,31 @@
         ]
       }
     },
+    "/cv-master/pdf": {
+      "get": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Get Master Pdf",
+        "description": "The master CV as a PDF (built once per version of the master). Used to apply with the\noriginal CV when no tailored one exists.",
+        "operationId": "get_master_pdf_cv_master_pdf_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/apply/classify": {
       "post": {
         "tags": [
@@ -819,7 +844,7 @@
           "apply"
         ],
         "summary": "Plan",
-        "description": "Proposed values for a scanned form, from the profile only (no AI, nothing is stored).\n\nIdentity fields are answered here and never leave the server; the extension decides what\nreaches the page after the user's review.",
+        "description": "Proposed values for a scanned form, from the profile, the user's saved answers and a CV\n(the job's tailored one, else the original). No AI, nothing is stored.\n\nIdentity fields are answered here and never leave the server; the extension decides what\nreaches the page after the user's review.",
         "operationId": "plan_jobs__job_id__apply_plan_post",
         "security": [
           {
@@ -857,6 +882,126 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/apply/answers": {
+      "get": {
+        "tags": [
+          "apply"
+        ],
+        "summary": "List Answers",
+        "description": "Every answer remembered for next time (newest first).",
+        "operationId": "list_answers_apply_answers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AnswerOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Answers Apply Answers Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "apply"
+        ],
+        "summary": "Save Answers",
+        "description": "Remember what the user answered (only answers they ticked \"remember\" on are sent).",
+        "operationId": "save_answers_apply_answers_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AnswerOut"
+                  },
+                  "type": "array",
+                  "title": "Response Save Answers Apply Answers Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/apply/answers/{answer_id}": {
+      "delete": {
+        "tags": [
+          "apply"
+        ],
+        "summary": "Delete Answer",
+        "operationId": "delete_answer_apply_answers__answer_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "answer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Answer Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -1056,6 +1201,129 @@
           "configured"
         ],
         "title": "AIStatus"
+      },
+      "AnswerIn": {
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Fingerprint"
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Topic",
+            "default": "unknown"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 600,
+            "title": "Label",
+            "default": ""
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fingerprint"
+        ],
+        "title": "AnswerIn",
+        "description": "What the user answered, to remember for next time."
+      },
+      "AnswerOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "question",
+              "topic"
+            ],
+            "title": "Scope"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scope",
+          "label",
+          "topic",
+          "value",
+          "values",
+          "updated_at"
+        ],
+        "title": "AnswerOut"
+      },
+      "AnswersIn": {
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Answers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers"
+        ],
+        "title": "AnswersIn"
       },
       "AtsItem": {
         "properties": {
@@ -2570,6 +2838,12 @@
               }
             ],
             "title": "Maxlength"
+          },
+          "fingerprint": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Fingerprint",
+            "default": ""
           },
           "options": {
             "items": {
@@ -4404,6 +4678,32 @@
             },
             "type": "array",
             "title": "Alternatives"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "cv_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tailored",
+                  "master"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cv Kind"
           }
         },
         "type": "object",

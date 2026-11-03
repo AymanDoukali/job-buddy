@@ -4,6 +4,7 @@ The extension sends what it SCANNED on the page: labels, types and option texts,
 already typed in a field (only a `has_value` flag). Nothing here carries personal data.
 """
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -43,6 +44,8 @@ class FormField(BaseModel):
     required: bool = False
     has_value: bool = False
     maxlength: int | None = Field(default=None, ge=1, le=1_000_000)
+    # Same question => same fingerprint on any page (label + type + options); keys saved answers.
+    fingerprint: str = Field(default="", max_length=32)
     options: list[str] = Field(default_factory=list, max_length=400)
     skip: str | None = Field(default=None, max_length=40)
 
@@ -101,6 +104,34 @@ class Proposal(BaseModel):
     skip: str | None = None
     # Options worth offering when no single one fits.
     alternatives: list[str] = Field(default_factory=list)
+    # A file field: the tailored CV draft to attach (fetched with GET /cv/{id}/pdf).
+    draft_id: int | None = None
+    # Which CV a file field gets: the job's tailored one, or the user's original (master) CV.
+    cv_kind: Literal["tailored", "master"] | None = None
+
+
+class AnswerIn(BaseModel):
+    """What the user answered, to remember for next time."""
+
+    fingerprint: str = Field(min_length=1, max_length=32)
+    topic: str = Field(default="unknown", max_length=80)
+    label: str = Field(default="", max_length=600)
+    value: str | None = Field(default=None, max_length=5000)
+    values: list[str] = Field(default_factory=list, max_length=100)
+
+
+class AnswersIn(BaseModel):
+    answers: list[AnswerIn] = Field(max_length=200)
+
+
+class AnswerOut(BaseModel):
+    id: int
+    scope: Literal["question", "topic"]
+    label: str
+    topic: str
+    value: str | None
+    values: list[str]
+    updated_at: datetime
 
 
 class PlanOut(BaseModel):

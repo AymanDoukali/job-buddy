@@ -21,6 +21,7 @@ import { formatFailure } from '../src/background/errors';
 import { api, checkStatus } from '../src/background/server';
 
 type PlanOut = components['schemas']['PlanOut'];
+type AnswerOut = components['schemas']['AnswerOut'];
 
 const MATCH_TIMEOUT_MS = 120_000;
 // The whole pipeline: about ten strong-model calls (some in parallel), a review round and several
@@ -147,6 +148,12 @@ async function handle(req: Request) {
         filename: `CV-${req.draftId}.${req.kind}`,
       };
     }
+    case 'master:file': {
+      // The first call compiles the master (a few seconds); later ones are served from a cache.
+      const res = await api<ArrayBuffer>('/cv-master/pdf', {}, CV_EDIT_TIMEOUT_MS, 'bytes');
+      if (!res.ok) return { ok: false, message: formatFailure(res) };
+      return { ok: true, base64: toBase64(res.data), mime: 'application/pdf', filename: 'CV.pdf' };
+    }
     case 'master:get': {
       const res = await api<MasterInfo>('/cv-master');
       return res.ok ? { ok: true, info: res.data } : { ok: false, message: formatFailure(res) };
@@ -171,6 +178,19 @@ async function handle(req: Request) {
       return res.ok
         ? { ok: true, proposals: res.data.proposals, profileVersion: res.data.profile_version }
         : { ok: false, message: formatFailure(res) };
+    }
+    case 'answers:list': {
+      const res = await api<AnswerOut[]>('/apply/answers');
+      return res.ok ? { ok: true, answers: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'answers:save': {
+      const body = JSON.stringify({ answers: req.answers });
+      const res = await api<AnswerOut[]>('/apply/answers', { method: 'PUT', body });
+      return res.ok ? { ok: true, saved: res.data.length } : { ok: false, message: formatFailure(res) };
+    }
+    case 'answers:delete': {
+      const res = await api<void>(`/apply/answers/${req.id}`, { method: 'DELETE' });
+      return res.ok ? { ok: true } : { ok: false, message: formatFailure(res) };
     }
     case 'apply:fill':
       return fillFrame(req.tabId, req.frameId, req.items);
