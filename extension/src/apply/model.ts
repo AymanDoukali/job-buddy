@@ -79,6 +79,15 @@ export function willFill(row: Row, edit: Edit | undefined): boolean {
   return !!edit && edit.accepted && hasAnswer(row, edit);
 }
 
+/**
+ * Required questions that will still be empty after the fill: the user is told before sending, so a form is
+ * never submitted with a gap they did not know about. Fields Job Buddy never touches (a password) or that
+ * already hold a value are not counted.
+ */
+export function missingRequired(rows: Row[], edits: Record<string, Edit>): Row[] {
+  return rows.filter((r) => r.field.required && !r.field.skip && !r.field.has_value && !willFill(r, edits[r.key]));
+}
+
 export function countWillFill(rows: Row[], edits: Record<string, Edit>): number {
   return rows.filter((r) => willFill(r, edits[r.key])).length;
 }

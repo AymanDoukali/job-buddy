@@ -194,6 +194,17 @@ export function accepts(accept: string, file: { name: string; mime: string }): b
   );
 }
 
+const UNIT = { ko: 1024, kb: 1024, mo: 1024 ** 2, mb: 1024 ** 2, go: 1024 ** 3, gb: 1024 ** 3 } as const;
+
+/** A size limit written in the label or help text ("max : 2 Mo", "up to 5 MB", "taille maximale 1 Mo"), in bytes. */
+export function sizeLimitBytes(text: string): number | null {
+  const m = /\b(?:max\w*|up to|jusqu'?à|limit\w*|taille)\b[^\d]{0,15}(\d+(?:[.,]\d+)?)\s*(ko|kb|mo|mb|go|gb)\b/i.exec(text);
+  if (!m) return null;
+  return Math.round(Number(m[1]!.replace(',', '.')) * UNIT[m[2]!.toLowerCase() as keyof typeof UNIT]);
+}
+
+const megabytes = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(bytes < 10 * 1024 ** 2 ? 1 : 0)} MB`;
+
 function decode(base64: string): Uint8Array {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
@@ -208,6 +219,10 @@ async function fillFile(field: ScannedField, el: HTMLInputElement, item: FillIte
   if ((el.files?.length ?? 0) > 0 && !item.overwrite) return result(item.id, 'unchanged', 'a file is already attached');
   const bytes = decode(file.base64);
   if (bytes.length === 0 || bytes.length > MAX_FILE_BYTES) return result(item.id, 'failed', 'the file is empty or too large');
+  const limit = sizeLimitBytes(`${field.label} ${field.hint} ${field.placeholder}`);
+  if (limit !== null && bytes.length > limit) {
+    return result(item.id, 'failed', `the file is ${megabytes(bytes.length)}, over this form's limit of ${megabytes(limit)}`);
+  }
   const transfer = new DataTransfer();
   transfer.items.add(new File([bytes as BlobPart], file.name, { type: file.mime }));
   undo.push({

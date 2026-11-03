@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { accepts, fillField, undoAll, type FillItem, type UndoEntry } from '../src/apply/fill';
+import { accepts, fillField, sizeLimitBytes, undoAll, type FillItem, type UndoEntry } from '../src/apply/fill';
 import { scanForm } from '../src/apply/scan';
 import type { ScannedField } from '../src/apply/types';
 
@@ -259,6 +259,45 @@ describe('attaching the tailored CV', () => {
   });
 });
 
+describe('file size limits written on the form', () => {
+  it.each([
+    ['Votre CV - Format : PDF, doc, jpg, png | max : 2 Mo', 2 * 1024 ** 2],
+    ['Upload your resume (up to 5 MB)', 5 * 1024 ** 2],
+    ['Taille maximale : 500 Ko', 500 * 1024],
+    ['Maximum file size 1,5 MB', 1.5 * 1024 ** 2],
+    ['Resume/CV', null],
+    ['Format PDF', null],
+  ])('%j -> %s', (text, bytes) => {
+    expect(sizeLimitBytes(text)).toBe(bytes);
+  });
+
+  it('refuses a file over the limit named in the label, with the sizes in the message', async () => {
+    const page = load('collapsed-sections.html');
+    const big = { name: 'CV.pdf', mime: 'application/pdf', base64: btoa('x'.repeat(2.5 * 1024 ** 2)) };
+    const res = await fillBy(page, 'Votre CV - Format : PDF, doc, jpg, png | max : 2 Mo', { file: big });
+    expect(res.status).toBe('failed');
+    expect(res.detail).toContain('2.5 MB');
+    expect(res.detail).toContain('2.0 MB');
+    expect((document.getElementById('cv') as HTMLInputElement).files?.length ?? 0).toBe(0);
+  });
+
+  it('accepts a file under the limit', async () => {
+    const page = load('collapsed-sections.html');
+    const small = { name: 'CV.pdf', mime: 'application/pdf', base64: btoa('%PDF small') };
+    const res = await fillBy(page, 'Votre CV - Format : PDF, doc, jpg, png | max : 2 Mo', { file: small });
+    expect(res.status).toBe('filled');
+  });
+});
+
+describe('a field in a collapsed section', () => {
+  it('can be filled before the section is opened', async () => {
+    const page = load('collapsed-sections.html');
+    const res = await fillBy(page, 'Pour personnaliser votre message au recruteur cliquez ici !', { value: 'Bonjour' });
+    expect(res.status).toBe('filled');
+    expect((document.getElementById('msg') as HTMLTextAreaElement).value).toBe('Bonjour');
+  });
+});
+
 describe('accept lists', () => {
   const file = { name: 'CV.pdf', mime: 'application/pdf' };
   it.each([
@@ -319,5 +358,58 @@ describe('what filling never does', () => {
     await fillBy(page, 'Prénom', { value: 'Camille' });
     expect((document.getElementById('n') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('e') as HTMLInputElement).value).toBe('');
+  });
+});
+
+// Every form fixture: ask Job Buddy to fill EVERYTHING (as a buggy panel or a hostile profile might) and
+// check that what must never change, does not.
+const FIXTURES = readdirSync(join(import.meta.dirname, 'fixtures', 'forms')).filter(
+  (f) => f.endsWith('.html') && !f.startsWith('embedded'),
+);
+
+describe.each(FIXTURES)('safety invariants on %s', (name) => {
+  const state = (el: Element) => {
+    const e = el as HTMLInputElement;
+    return `${e.value}|${e.checked}|${e.files?.length ?? 0}`;
+  };
+
+  it('never changes a skipped, hidden, password or button control, never clicks or submits', async () => {
+    const page = load(name);
+    const untouchable: Element[] = [
+      ...document.querySelectorAll('input[type=hidden], input[type=password], input[type=submit], input[type=button], input[type=reset]'),
+      ...page.result.fields.filter((f) => f.skip).flatMap((f) => page.elements.get(f.id) ?? []),
+    ];
+    const before = untouchable.map(state);
+
+    let clicks = 0;
+    let submits = 0;
+    document.querySelectorAll('button, [role=button], a[href]').forEach((b) => b.addEventListener('click', () => clicks++));
+    document.querySelectorAll('form').forEach((f) => f.addEventListener('submit', () => submits++));
+
+    const pdf = { name: 'CV.pdf', mime: 'application/pdf', base64: btoa('%PDF junk') };
+    const undo: UndoEntry[] = [];
+    for (const field of page.result.fields) {
+      const item = {
+        id: field.id,
+        value: field.options[0]?.label ?? 'junk',
+        values: field.options.map((o) => o.label),
+        checked: true,
+        file: pdf,
+        overwrite: true,
+      };
+      await fillField(field, page.elements.get(field.id), item, undo);
+    }
+
+    expect(untouchable.map(state)).toEqual(before);
+    expect(clicks).toBe(0);
+    expect(submits).toBe(0);
+  });
+
+  it('refuses every field it scanned as skipped', async () => {
+    const page = load(name);
+    for (const field of page.result.fields.filter((f) => f.skip)) {
+      const res = await fillField(field, page.elements.get(field.id), { id: field.id, value: 'x', file: undefined }, []);
+      expect(res.status).toBe('refused');
+    }
   });
 });

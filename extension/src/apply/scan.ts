@@ -39,22 +39,34 @@ function inputType(el: Element): string {
   return tag === 'input' ? (el.getAttribute('type') ?? 'text').toLowerCase() : tag;
 }
 
-/** Visible for the user: no `hidden`, aria-hidden or display:none on the way up. */
+/** Is this element (or what it contributes) hidden by display:none / visibility:hidden, inline or computed? */
+function styledHidden(el: Element): boolean {
+  const inline = (el as HTMLElement).style;
+  if (inline?.display === 'none' || inline?.visibility === 'hidden') return true;
+  try {
+    const computed = el.ownerDocument.defaultView?.getComputedStyle(el);
+    return computed?.display === 'none' || computed?.visibility === 'hidden';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Visible for the user: no `hidden`, aria-hidden or display:none on the way up. A COLLAPSED `<details>`
+ * ("Pour personnaliser votre message, cliquez ici") does not count as hidden: its fields are real and
+ * can be filled before it is opened, whereas a step or tab hidden with display:none is not scanned.
+ * (`checkVisibility()` would say "hidden" for a closed details, so it is not used.)
+ */
 function ancestorsVisible(el: Element): boolean {
   for (let n = el.parentElement; n; n = n.parentElement) {
     if (n.hasAttribute('hidden') || n.getAttribute('aria-hidden') === 'true') return false;
-    const style = (n as HTMLElement).style;
-    if (style?.display === 'none' || style?.visibility === 'hidden') return false;
+    if (styledHidden(n)) return false;
   }
-  const parent = el.parentElement as (HTMLElement & { checkVisibility?: () => boolean }) | null;
-  return !parent?.checkVisibility || parent.checkVisibility();
+  return true;
 }
 
 function selfVisible(el: Element): boolean {
-  const style = (el as HTMLElement).style;
-  if (style?.display === 'none' || style?.visibility === 'hidden') return false;
-  const e = el as HTMLElement & { checkVisibility?: () => boolean };
-  return !e.checkVisibility || e.checkVisibility();
+  return !styledHidden(el);
 }
 
 function eligible(el: Element): boolean {

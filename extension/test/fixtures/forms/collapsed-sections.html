@@ -1,0 +1,25 @@
+<!-- Synthetic: a career-site form with an optional message hidden in a collapsed <details> (as on a real
+     French site), and a second step hidden with display:none that must NOT be scanned. -->
+<!doctype html>
+<html lang="fr">
+<head><title>Postuler</title></head>
+<body>
+<form id="candidature">
+  <h2>Cette offre vous correspond ?</h2>
+  <label for="p">Prénom</label><input id="p" name="prenom" type="text" placeholder="Prénom" required>
+  <label for="n">Nom</label><input id="n" name="nom" type="text" placeholder="Nom" required>
+  <label for="e">Email</label><input id="e" name="email" type="email" placeholder="Email" required>
+  <label for="t">Téléphone</label><input id="t" name="tel" type="tel" placeholder="Téléphone" required>
+  <label for="cv">Votre CV - Format : PDF, doc, jpg, png | max : 2 Mo</label>
+  <input id="cv" name="cv" type="file" accept=".pdf,.doc,.docx,.jpg,.png" required>
+  <details id="message">
+    <summary>Pour personnaliser votre message au recruteur cliquez ici !</summary>
+    <textarea id="msg" name="message" placeholder="Votre message au recruteur"></textarea>
+  </details>
+  <div id="step2" style="display:none">
+    <label for="later">Étape suivante</label><input id="later" name="later" type="text">
+  </div>
+  <button type="submit">Postuler</button>
+</form>
+</body>
+</html>

@@ -7,6 +7,7 @@ import {
   hasAnswer,
   initialEdit,
   initialEdits,
+  missingRequired,
   neededFiles,
   usesOriginalCv,
   rememberable,
@@ -224,6 +225,34 @@ describe('remembering answers', () => {
     const r = [ask({}, { fingerprint: '' })];
     const edits = { '0:f0': { accepted: true, value: 'Yes', values: [], checked: false, remember: true } };
     expect(answersToSave(r, edits, new Set(['0:f0']))).toEqual([]);
+  });
+});
+
+describe('required questions left empty', () => {
+  it('lists required rows that will not be filled, and only those', () => {
+    const r = rows(
+      [
+        field({ id: 'f0', required: true }), // will be filled
+        field({ id: 'f1', required: true, label: 'Nationalité' }), // needs the user
+        field({ id: 'f2', required: false, label: 'Optional' }),
+        field({ id: 'f3', required: true, has_value: true, label: 'Already there' }),
+        field({ id: 'f4', required: true, skip: 'password', label: 'Mot de passe' }),
+        field({ id: 'f5', required: true, kind: 'checkbox', label: 'J accepte' }),
+      ],
+      [
+        proposal({ id: '0:f0' }),
+        proposal({ id: '0:f1', status: 'needs_input', value: null }),
+        proposal({ id: '0:f2', status: 'needs_input', value: null }),
+        proposal({ id: '0:f3' }),
+        proposal({ id: '0:f4', status: 'skipped' }),
+        proposal({ id: '0:f5', status: 'user_only', consent: true, value: null }),
+      ],
+    );
+    const edits = initialEdits(r);
+    expect(missingRequired(r, edits).map((x) => x.field.label)).toEqual(['Nationalité', 'J accepte']);
+    // once the user answers, it is no longer missing
+    edits['0:f1'] = { accepted: true, value: 'Française', values: [], checked: false, remember: false };
+    expect(missingRequired(r, edits).map((x) => x.field.label)).toEqual(['J accepte']);
   });
 });
 
