@@ -28,11 +28,13 @@ from app.cv.brief import JobBrief, build_brief, from_requirements
 from app.cv.build import fit, master_budget, render_cv
 from app.cv.compiler import Build, compile_source
 from app.cv.compose import Composer
+from app.cv.diag import Recorder
 from app.cv.edit import edit_sections, original_sections
 from app.cv.errors import CvError
 from app.cv.evidence import Evidence, map_evidence
 from app.cv.facts import build_pool, describe_pool, unmatched_master_experiences
 from app.cv.latex import MasterCv
+from app.cv.metrics import compute as compute_metrics
 from app.cv.optimize import fit_composed, fit_measured, prepare
 from app.cv.plan import build_entries, judge
 from app.cv.review import (
@@ -42,13 +44,15 @@ from app.cv.review import (
     repairable,
     review_cv,
 )
-from app.cv.schemas import AtsReport, CvEntry, ReviewOut, Sections
+from app.cv.schemas import AtsReport, CvEntry, Diagnostics, ReviewOut, Sections
 from app.cv.strategy import Strategy, clean_strategy, make_strategy, master_strategy
 from app.cv.write import write_all
 from app.matching.llm import extract_requirements
 from app.matching.texts import job_text
 from app.models import Job
 from app.profile_schema import Profile
+
+PIPELINE = "legacy"  # the variant recorded in diagnostics and in the draft signature
 
 
 @dataclass
@@ -66,6 +70,7 @@ class PipelineResult:
     review: ReviewOut | None
     fitted_by: str = "solver"
     steps: list[str] = field(default_factory=list)
+    diagnostics: Diagnostics | None = None
 
 
 def reset_sections(sections: Sections) -> None:
@@ -100,12 +105,15 @@ def run_pipeline(
     costs: list[float | None] = []
     roles: dict[str, str] = {}
     ai = {"temperature": cfg.temperature, "timeout": cfg.ai_timeout_seconds}
+    rec = Recorder(PIPELINE, client.cfg.chat_model)
+    client = rec.wrap(client)  # every AI call below is logged by stage, with tokens and latency
 
     def used(role: str) -> str | None:
         roles[role] = cfg.model_for(role) or client.cfg.chat_model
         return cfg.model_for(role)
 
     # -- 0 the facts -------------------------------------------------------------------------
+    rec.mark("facts")
     pool = build_pool(profile, master)
     if not any(e.kind == "experience" for e in pool):
         raise CvError(
@@ -119,6 +127,7 @@ def run_pipeline(
             "they are left exactly as they are: " + ", ".join(skipped) + "."
         )
     jtext = job_text(job)
+    rec.mark("requirements", cacheable=True)
     req, cost_req = extract_requirements(db, client, jtext)
     costs.append(cost_req)
     skills = [*req.required_skills, *req.nice_to_have_skills]
@@ -126,10 +135,12 @@ def run_pipeline(
     master_text: CvText = text_of_master(master, sections)
 
     # -- 1 the posting -----------------------------------------------------------------------
+    rec.mark("brief", cacheable=True)
     try:
         brief, cost = build_brief(db, client, jtext, language, model=used("brief"), **ai)
         costs.append(cost)
     except AIError as e:
+        rec.count("fallback")
         brief = from_requirements(req, language, job.title)
         notes.append(
             f"The AI could not read the posting in depth ({e.message}); its skills list is used."
@@ -144,9 +155,11 @@ def run_pipeline(
         )
 
     # -- 2 what the profile proves -----------------------------------------------------------
+    rec.mark("evidence")
     evidence = map_evidence(brief, pool, profile)
 
     # -- 3 the strategy ----------------------------------------------------------------------
+    rec.mark("strategy")
     try:
         raw, chat = make_strategy(
             client,
@@ -162,11 +175,13 @@ def run_pipeline(
         costs.append(chat.cost)
         strategy = clean_strategy(raw, pool, brief, evidence, cfg.max_projects)
     except AIError as e:
+        rec.count("fallback")
         strategy = master_strategy(pool, brief, evidence)
         notes.append(f"The AI could not plan the CV ({e.message}); the master's selection is used.")
     notes += strategy.notes
 
     # -- 4 the words -------------------------------------------------------------------------
+    rec.mark("write")
     written = write_all(
         client,
         pool=pool,
@@ -179,14 +194,14 @@ def run_pipeline(
     )
     costs.append(written.cost)
     notes += written.notes
+    rec.mark("verify")
     entries, plan_notes = build_entries(pool, written.plan, cfg.max_projects)
     notes += plan_notes
-
-    # -- 5 the checks ------------------------------------------------------------------------
     chat_judge = judge(client, entries, pool, language, model=used("judge"), **ai)
     costs.append(chat_judge.cost if chat_judge else None)
 
     # -- 6 the Profil and the Skills ---------------------------------------------------------
+    rec.mark("edit")
     edited = edit_sections(
         client,
         master=master,
@@ -208,11 +223,16 @@ def run_pipeline(
     composer: Composer | None = None
     fitted_by = "solver"
     review: ReviewOut | None = None
+    rec.mark("fit")
     with tempfile.TemporaryDirectory(prefix="cvfit") as work:
 
-        def compile_(src: str) -> Build:
+        def raw_compile(src: str) -> Build:
             return compile_source(src, Path(work), assets, cfg)
 
+        compile_ = rec.counted("fit")(raw_compile)
+        repair_compile = rec.counted("repair")(raw_compile)
+
+        @rec.counted("measure")
         def measure_(src: str) -> Build:  # the throwaway measuring document has no probe
             return compile_source(src, Path(work), assets, cfg, probe=False)
 
@@ -234,6 +254,8 @@ def run_pipeline(
             costs.append(composer.cost)
             if result is not None:
                 fitted_by = "ai"
+            else:
+                rec.count("fallback")
         if result is None:
             result = fit_measured(
                 master, entries, compile_, measure_, base, cfg.max_compiles, cfg.max_projects,
@@ -251,6 +273,7 @@ def run_pipeline(
         notes_fit = result.notes
 
         # -- 8 the review --------------------------------------------------------------------
+        rec.mark("review")
         report = ats_report(brief, evidence, text_of_cv(entries, sections), master_text)
         if cfg.review and _fits(build, base):
             try:
@@ -268,6 +291,7 @@ def run_pipeline(
             except AIError as e:
                 notes.append(f"The reviewer could not read the CV ({e.message}).")
         if review is not None and repairable(review):
+            rec.mark("repair")
             fixed_entries, changed, cost = apply_repairs(
                 client,
                 issues=repairable(review),
@@ -281,7 +305,7 @@ def run_pipeline(
             )
             costs.append(cost)
             if changed:
-                trial = compile_(render_cv(master, fixed_entries, sections))
+                trial = repair_compile(render_cv(master, fixed_entries, sections))
                 new_report = ats_report(
                     brief, evidence, text_of_cv(fixed_entries, sections), master_text
                 )
@@ -293,6 +317,9 @@ def run_pipeline(
                 else:
                     notes.append("The reviewer's fixes were not kept: they did not fit the page.")
 
+    rec.mark("metrics")
+    rec.fitted_by = fitted_by
+    metrics = compute_metrics(entries, brief, report)
     shown, total = _shown_count(entries)
     notes_head = [
         f"{shown} of {total} candidate bullets shown; "
@@ -322,4 +349,5 @@ def run_pipeline(
         ats=report,
         review=review,
         fitted_by=fitted_by,
+        diagnostics=rec.finish(metrics),
     )

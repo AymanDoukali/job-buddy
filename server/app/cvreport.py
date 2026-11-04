@@ -27,6 +27,71 @@ def _count(items, **attrs) -> int:
     return sum(all(getattr(i, k) == v for k, v in attrs.items()) for i in items)
 
 
+def _pct(n: int, total: int) -> str:
+    return f"{n}/{total}" + (f" ({round(100 * n / total)}%)" if total else "")
+
+
+def diagnostics_lines(d: dict) -> list[str]:
+    """Where the time and money went (stages) and the measured quality (metrics) of one run."""
+    out = [
+        f"Run: pipeline {d['pipeline']} · {d['calls']} AI call(s) · "
+        f"{d['prompt_tokens']} tokens in / {d['completion_tokens']} out · ${d['cost']:.4f} · "
+        f"{d['total_ms'] / 1000:.1f} s · layout by {d['fitted_by'] or '-'} · XeLaTeX runs: "
+        + (", ".join(f"{k} {v}" for k, v in d["compiles"].items()) or "none")
+    ]
+    out.append(f"  {'stage':<13}{'sec':>6}{'calls':>6}{'in':>8}{'out':>7}{'cost $':>9}  notes")
+    for s in d["stages"]:
+        bits = []
+        if s["cached"]:
+            bits.append("cached")
+        if s["failed"]:
+            bits.append(f"{s['failed']} failed")
+        bits += [f"{k}={v}" for k, v in s["counters"].items()]
+        out.append(
+            f"  {s['name']:<13}{s['ms'] / 1000:>6.1f}{s['calls']:>6}{s['prompt_tokens']:>8}"
+            f"{s['completion_tokens']:>7}{s['cost']:>9.4f}  {' '.join(bits)}"
+        )
+    m = d.get("metrics")
+    if not m:
+        return out
+    out.append("Quality (changed is not improved: only the 'improved' bullets bring something):")
+    out.append(
+        f"  posting keywords worded: must {_pct(m['must_in_cv'], m['must_total'])} "
+        f"(master {m['must_in_master']}), should {_pct(m['should_in_cv'], m['should_total'])} "
+        f"(master {m['should_in_master']}) · asks the profile backs: {m['asks_backed']}/"
+        f"{m['asks_total']}, worded: {m['asks_worded']}"
+    )
+    if m["backed_not_worded"]:
+        out.append("  provable but not worded: " + ", ".join(m["backed_not_worded"]))
+    shown = m["bullets_shown"]
+    out.append(
+        f"  bullets shown {shown}: materially changed {_pct(m['bullets_changed'], shown)}, of "
+        f"which improved {m['bullets_improved']}, only changed "
+        f"{m['bullets_changed_not_improved']}, regressed {m['bullets_regressed']}"
+    )
+    if m["unchanged"]:
+        out.append(
+            "  unchanged: " + ", ".join(f"{k} {v}" for k, v in sorted(m["unchanged"].items()))
+        )
+    out.append(
+        f"  rewrites that passed the checks {m['rewrites_offered']}, kept by the layout "
+        f"{m['rewrites_selected']} · refusals by check: "
+        + (", ".join(f"{k} {v}" for k, v in sorted(m["claims_rejected"].items())) or "none")
+        + f" · judge refusals {m['judge_rejected']}"
+    )
+    if m["relevant_share"] is not None:
+        out.append(
+            f"  bullets of priority 4-5 among those shown: {round(100 * m['relevant_share'])}%"
+        )
+    for e in m["space"]:
+        out.append(
+            f"  space {e['ref']:<5}{e['shown']:>2}/{e['candidates']:<2} bullets "
+            f"({round(100 * e['share'])}%) avg priority {e['avg_priority'] or '-'}  "
+            f"{e['title'][:40]}"
+        )
+    return out
+
+
 def build_report(job: dict, rec: dict, state: dict, show_all: bool = False) -> str:
     out: list[str] = []
     add = out.append
@@ -45,6 +110,10 @@ def build_report(job: dict, rec: dict, state: dict, show_all: bool = False) -> s
     roles = state["models"].get("roles") or {}
     if roles:
         add("Models: " + ", ".join(f"{r}={m}" for r, m in roles.items()))
+    if state.get("diagnostics"):
+        out.extend(diagnostics_lines(state["diagnostics"]))
+    else:
+        add("(no diagnostics: this draft was made before they were recorded)")
 
     bullets = [b for e in state["entries"] for b in e["bullets"]]
     shown = [b for e in state["entries"] if e["included"] for b in e["bullets"] if b["included"]]

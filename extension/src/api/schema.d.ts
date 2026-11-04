@@ -730,6 +730,31 @@ export interface components {
             /** Use */
             use?: ("tailored" | "short" | "original") | null;
         };
+        /**
+         * CallDiag
+         * @description One AI call: what it cost and how long it took. Never holds prompts or model output.
+         */
+        CallDiag: {
+            /** Stage */
+            stage: string;
+            /** Model */
+            model: string;
+            /** Schema Name */
+            schema_name: string;
+            /** Prompt Tokens */
+            prompt_tokens: number | null;
+            /** Completion Tokens */
+            completion_tokens: number | null;
+            /** Cost */
+            cost: number | null;
+            /**
+             * Latency Ms
+             * @default 0
+             */
+            latency_ms: number;
+            /** Error */
+            error: string | null;
+        };
         /** Certification */
         Certification: {
             /** Id */
@@ -885,6 +910,7 @@ export interface components {
             strategy: components["schemas"]["StrategyOut"] | null;
             ats: components["schemas"]["AtsReport"] | null;
             review: components["schemas"]["ReviewOut"] | null;
+            diagnostics: components["schemas"]["Diagnostics"] | null;
         };
         /** CvEdits */
         CvEdits: {
@@ -1021,6 +1047,35 @@ export interface components {
              */
             short_problems: string[];
         };
+        /**
+         * Diagnostics
+         * @description Where the time, the money and the quality went, stage by stage (state of a draft).
+         */
+        Diagnostics: {
+            /** Pipeline */
+            pipeline: string;
+            /** Fitted By */
+            fitted_by: string;
+            /** Total Ms */
+            total_ms: number;
+            /** Calls */
+            calls: number;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Cost */
+            cost: number;
+            /** Compiles */
+            compiles: {
+                [key: string]: number;
+            };
+            /** Stages */
+            stages: components["schemas"]["StageDiag"][];
+            /** Call Log */
+            call_log: components["schemas"]["CallDiag"][];
+            metrics: components["schemas"]["Metrics"] | null;
+        };
         /** Dimension */
         Dimension: {
             /**
@@ -1098,6 +1153,26 @@ export interface components {
              * @default []
              */
             bullets: components["schemas"]["BulletEdit"][];
+        };
+        /**
+         * EntrySpace
+         * @description How much of the page one entry got, next to how relevant its bullets were.
+         */
+        EntrySpace: {
+            /** Ref */
+            ref: string;
+            /** Title */
+            title: string;
+            /** Kind */
+            kind: string;
+            /** Shown */
+            shown: number;
+            /** Candidates */
+            candidates: number;
+            /** Avg Priority */
+            avg_priority: number | null;
+            /** Share */
+            share: number;
         };
         /** EventIn */
         EventIn: {
@@ -1646,6 +1721,61 @@ export interface components {
             /** Stale */
             stale: boolean;
         };
+        /**
+         * Metrics
+         * @description Measured facts about a finished tailoring. A high `bullets_changed` is NOT a good sign by
+         *     itself: `bullets_improved` counts the changes that bring something (see cv/metrics.py).
+         */
+        Metrics: {
+            /** Must Total */
+            must_total: number;
+            /** Must In Master */
+            must_in_master: number;
+            /** Must In Cv */
+            must_in_cv: number;
+            /** Should Total */
+            should_total: number;
+            /** Should In Master */
+            should_in_master: number;
+            /** Should In Cv */
+            should_in_cv: number;
+            /** Asks Total */
+            asks_total: number;
+            /** Asks Backed */
+            asks_backed: number;
+            /** Asks Worded */
+            asks_worded: number;
+            /** Backed Not Worded */
+            backed_not_worded: string[];
+            /** Bullets Shown */
+            bullets_shown: number;
+            /** Bullets Changed */
+            bullets_changed: number;
+            /** Bullets Improved */
+            bullets_improved: number;
+            /** Bullets Changed Not Improved */
+            bullets_changed_not_improved: number;
+            /** Bullets Regressed */
+            bullets_regressed: number;
+            /** Unchanged */
+            unchanged: {
+                [key: string]: number;
+            };
+            /** Rewrites Offered */
+            rewrites_offered: number;
+            /** Rewrites Selected */
+            rewrites_selected: number;
+            /** Claims Rejected */
+            claims_rejected: {
+                [key: string]: number;
+            };
+            /** Judge Rejected */
+            judge_rejected: number;
+            /** Space */
+            space: components["schemas"]["EntrySpace"][];
+            /** Relevant Share */
+            relevant_share: number | null;
+        };
         /** Models */
         Models: {
             /** Chat */
@@ -2006,6 +2136,32 @@ export interface components {
             evidence_ids: string[];
             /** Snippet */
             snippet: string | null;
+        };
+        /** StageDiag */
+        StageDiag: {
+            /** Name */
+            name: string;
+            /** Ms */
+            ms: number;
+            /** Calls */
+            calls: number;
+            /** Failed */
+            failed: number;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Cost */
+            cost: number;
+            /** Cached */
+            cached: boolean;
+            /**
+             * Counters
+             * @default {}
+             */
+            counters: {
+                [key: string]: number;
+            };
         };
         /** StrategyGap */
         StrategyGap: {

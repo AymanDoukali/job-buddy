@@ -25,7 +25,8 @@ from app.cv.edit import original_sections
 from app.cv.errors import CvError
 from app.cv.evidence import Evidence
 from app.cv.latex import MasterCv, parse_master
-from app.cv.pipeline import PipelineResult, run_pipeline
+from app.cv.metrics import compute as compute_metrics
+from app.cv.pipeline import PIPELINE, PipelineResult, run_pipeline
 from app.cv.schemas import (
     AtsReport,
     BriefOut,
@@ -35,11 +36,13 @@ from app.cv.schemas import (
     CvLayout,
     CvSkills,
     CvSummary,
+    Diagnostics,
     RequirementOut,
     ReviewOut,
     Sections,
     StrategyOut,
 )
+from app.cv.versions import signature
 from app.matching.schemas import Models
 from app.models import CvDraftRecord, Job, ProfileVersion
 from app.profile_schema import Profile
@@ -162,13 +165,18 @@ def _state(
     return state
 
 
-def _extras(result: PipelineResult) -> dict:
+_EXTRA_KEYS = ("brief", "evidence", "strategy", "ats", "review", "diagnostics", "signature")
+
+
+def _extras(result: PipelineResult, sig: dict) -> dict:
     return {
         "brief": result.brief.model_dump(mode="json"),
         "evidence": {rid: ev.level for rid, ev in result.evidence.items()},
         "strategy": result.strategy.out().model_dump(mode="json"),
         "ats": result.ats.model_dump(mode="json"),
         "review": result.review.model_dump(mode="json") if result.review else None,
+        "diagnostics": result.diagnostics.model_dump(mode="json") if result.diagnostics else None,
+        "signature": sig,
     }
 
 
@@ -233,6 +241,7 @@ def to_draft(
         strategy=StrategyOut.model_validate(s["strategy"]) if s.get("strategy") else None,
         ats=AtsReport.model_validate(s["ats"]) if s.get("ats") else None,
         review=ReviewOut.model_validate(s["review"]) if s.get("review") else None,
+        diagnostics=Diagnostics.model_validate(s["diagnostics"]) if s.get("diagnostics") else None,
     )
 
 
@@ -269,7 +278,10 @@ def create_draft(
 ) -> CvDraft:
     master, master_hash = load_master(cfg)
     assets = collect_assets(master, cfg)
+    baseline_ran = master_hash not in _BASELINES
     base = baseline(master, master_hash, assets, cfg)
+    # A draft is only "the same" if the prompts, models and settings that made it are the same too.
+    sig = signature(cfg, client.cfg.chat_model, PIPELINE)
 
     existing = latest_record(db, job.id)
     if (
@@ -277,6 +289,7 @@ def create_draft(
         and not force
         and (existing.profile_version, existing.job_hash, existing.master_hash)
         == (version.id, job.content_hash, master_hash)
+        and ((existing.state or {}).get("signature") or {}).get("digest") == sig["digest"]
     ):
         return to_draft(existing, job, version.id, master_hash)
 
@@ -285,6 +298,11 @@ def create_draft(
     result = run_pipeline(db, client, job, profile, master, assets, base, cfg, language)
 
     layout = make_layout(result.build, base)
+    if result.diagnostics is not None:  # the runs outside the pipeline
+        if baseline_ran:
+            result.diagnostics.compiles["baseline"] = 1
+        if layout.fits:
+            result.diagnostics.compiles["final"] = 1
     notes = result.notes
     if not layout.fits:
         notes.append("It could not be made to fit the master's layout: remove content to export.")
@@ -297,7 +315,7 @@ def create_draft(
         job_hash=job.content_hash,
         master_hash=master_hash,
         language=language,
-        state=_state(result.entries, layout, notes, models, result.sections, _extras(result)),
+        state=_state(result.entries, layout, notes, models, result.sections, _extras(result, sig)),
         cost_usd=result.cost,
     )
     db.add(rec)
@@ -377,17 +395,23 @@ def apply_edits(
     notes = [n for n in rec.state["notes"] if not n.startswith("Not exportable")]
     if not layout.fits:
         notes.append("Not exportable: this selection no longer fits the master's layout.")
-    extras = {k: rec.state.get(k) for k in ("brief", "evidence", "strategy", "ats", "review")}
+    extras = {k: rec.state.get(k) for k in _EXTRA_KEYS}
     if rec.state.get("brief") and rec.state.get("ats"):
         # The wording changed, so which asks of the posting the CV words changed too.
         brief = JobBrief.model_validate(rec.state["brief"])
         evidence = {rid: Evidence(level) for rid, level in rec.state.get("evidence", {}).items()}
-        extras["ats"] = ats_report(
+        report = ats_report(
             brief,
             evidence,
             text_of_cv(entries, sections),
             text_of_master(master, original_sections(master)),
-        ).model_dump(mode="json")
+        )
+        extras["ats"] = report.model_dump(mode="json")
+        if extras.get("diagnostics"):  # the quality figures follow the user's selection
+            extras["diagnostics"] = {
+                **extras["diagnostics"],
+                "metrics": compute_metrics(entries, brief, report).model_dump(mode="json"),
+            }
     rec.state = _state(
         entries, layout, notes, Models.model_validate(rec.state["models"]), sections, extras
     )

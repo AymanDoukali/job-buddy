@@ -2167,6 +2167,84 @@
         ],
         "title": "BulletEdit"
       },
+      "CallDiag": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "schema_name": {
+            "type": "string",
+            "title": "Schema Name"
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Tokens"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "title": "Latency Ms",
+            "default": 0
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "model",
+          "schema_name",
+          "prompt_tokens",
+          "completion_tokens",
+          "cost",
+          "latency_ms",
+          "error"
+        ],
+        "title": "CallDiag",
+        "description": "One AI call: what it cost and how long it took. Never holds prompts or model output."
+      },
       "Certification": {
         "properties": {
           "id": {
@@ -2624,6 +2702,16 @@
                 "type": "null"
               }
             ]
+          },
+          "diagnostics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Diagnostics"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2645,7 +2733,8 @@
           "brief",
           "strategy",
           "ats",
-          "review"
+          "review",
+          "diagnostics"
         ],
         "title": "CvDraft"
       },
@@ -3055,6 +3144,85 @@
         "title": "CvSummary",
         "description": "The Profil paragraph: the master's own, a tailored one, and a shorter one for tight pages."
       },
+      "Diagnostics": {
+        "properties": {
+          "pipeline": {
+            "type": "string",
+            "title": "Pipeline"
+          },
+          "fitted_by": {
+            "type": "string",
+            "title": "Fitted By"
+          },
+          "total_ms": {
+            "type": "integer",
+            "title": "Total Ms"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost"
+          },
+          "compiles": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Compiles"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageDiag"
+            },
+            "type": "array",
+            "title": "Stages"
+          },
+          "call_log": {
+            "items": {
+              "$ref": "#/components/schemas/CallDiag"
+            },
+            "type": "array",
+            "title": "Call Log"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Metrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "pipeline",
+          "fitted_by",
+          "total_ms",
+          "calls",
+          "prompt_tokens",
+          "completion_tokens",
+          "cost",
+          "compiles",
+          "stages",
+          "call_log",
+          "metrics"
+        ],
+        "title": "Diagnostics",
+        "description": "Where the time, the money and the quality went, stage by stage (state of a draft)."
+      },
       "Dimension": {
         "properties": {
           "key": {
@@ -3227,6 +3395,57 @@
           "id"
         ],
         "title": "EntryEdit"
+      },
+      "EntrySpace": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "shown": {
+            "type": "integer",
+            "title": "Shown"
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates"
+          },
+          "avg_priority": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Priority"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "title",
+          "kind",
+          "shown",
+          "candidates",
+          "avg_priority",
+          "share"
+        ],
+        "title": "EntrySpace",
+        "description": "How much of the page one entry got, next to how relevant its bullets were."
       },
       "EventIn": {
         "properties": {
@@ -4853,6 +5072,144 @@
         ],
         "title": "MatchSummary"
       },
+      "Metrics": {
+        "properties": {
+          "must_total": {
+            "type": "integer",
+            "title": "Must Total"
+          },
+          "must_in_master": {
+            "type": "integer",
+            "title": "Must In Master"
+          },
+          "must_in_cv": {
+            "type": "integer",
+            "title": "Must In Cv"
+          },
+          "should_total": {
+            "type": "integer",
+            "title": "Should Total"
+          },
+          "should_in_master": {
+            "type": "integer",
+            "title": "Should In Master"
+          },
+          "should_in_cv": {
+            "type": "integer",
+            "title": "Should In Cv"
+          },
+          "asks_total": {
+            "type": "integer",
+            "title": "Asks Total"
+          },
+          "asks_backed": {
+            "type": "integer",
+            "title": "Asks Backed"
+          },
+          "asks_worded": {
+            "type": "integer",
+            "title": "Asks Worded"
+          },
+          "backed_not_worded": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Backed Not Worded"
+          },
+          "bullets_shown": {
+            "type": "integer",
+            "title": "Bullets Shown"
+          },
+          "bullets_changed": {
+            "type": "integer",
+            "title": "Bullets Changed"
+          },
+          "bullets_improved": {
+            "type": "integer",
+            "title": "Bullets Improved"
+          },
+          "bullets_changed_not_improved": {
+            "type": "integer",
+            "title": "Bullets Changed Not Improved"
+          },
+          "bullets_regressed": {
+            "type": "integer",
+            "title": "Bullets Regressed"
+          },
+          "unchanged": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Unchanged"
+          },
+          "rewrites_offered": {
+            "type": "integer",
+            "title": "Rewrites Offered"
+          },
+          "rewrites_selected": {
+            "type": "integer",
+            "title": "Rewrites Selected"
+          },
+          "claims_rejected": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Claims Rejected"
+          },
+          "judge_rejected": {
+            "type": "integer",
+            "title": "Judge Rejected"
+          },
+          "space": {
+            "items": {
+              "$ref": "#/components/schemas/EntrySpace"
+            },
+            "type": "array",
+            "title": "Space"
+          },
+          "relevant_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "must_total",
+          "must_in_master",
+          "must_in_cv",
+          "should_total",
+          "should_in_master",
+          "should_in_cv",
+          "asks_total",
+          "asks_backed",
+          "asks_worded",
+          "backed_not_worded",
+          "bullets_shown",
+          "bullets_changed",
+          "bullets_improved",
+          "bullets_changed_not_improved",
+          "bullets_regressed",
+          "unchanged",
+          "rewrites_offered",
+          "rewrites_selected",
+          "claims_rejected",
+          "judge_rejected",
+          "space",
+          "relevant_share"
+        ],
+        "title": "Metrics",
+        "description": "Measured facts about a finished tailoring. A high `bullets_changed` is NOT a good sign by\nitself: `bullets_improved` counts the changes that bring something (see cv/metrics.py)."
+      },
       "Models": {
         "properties": {
           "chat": {
@@ -5854,6 +6211,63 @@
           "snippet"
         ],
         "title": "SkillHit"
+      },
+      "StageDiag": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "ms": {
+            "type": "integer",
+            "title": "Ms"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached"
+          },
+          "counters": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counters",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "ms",
+          "calls",
+          "failed",
+          "prompt_tokens",
+          "completion_tokens",
+          "cost",
+          "cached",
+          "counters"
+        ],
+        "title": "StageDiag"
       },
       "StrategyGap": {
         "properties": {

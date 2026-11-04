@@ -251,6 +251,87 @@ class MasterUpload(BaseModel):
     assets: dict[str, str] = {}  # file name -> base64
 
 
+class CallDiag(Out):
+    """One AI call: what it cost and how long it took. Never holds prompts or model output."""
+
+    stage: str
+    model: str
+    schema_name: str
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    cost: float | None = None
+    latency_ms: int = 0
+    error: str | None = None  # the AI error kind when the call failed
+
+
+class StageDiag(Out):
+    name: str
+    ms: int
+    calls: int
+    failed: int
+    prompt_tokens: int
+    completion_tokens: int
+    cost: float
+    cached: bool  # an AI stage that made no call: answered from the cache
+    counters: dict[str, int] = {}
+
+
+class EntrySpace(Out):
+    """How much of the page one entry got, next to how relevant its bullets were."""
+
+    ref: str
+    title: str
+    kind: str
+    shown: int
+    candidates: int
+    avg_priority: float | None
+    share: float  # of all the bullets shown
+
+
+class Metrics(Out):
+    """Measured facts about a finished tailoring. A high `bullets_changed` is NOT a good sign by
+    itself: `bullets_improved` counts the changes that bring something (see cv/metrics.py)."""
+
+    must_total: int
+    must_in_master: int
+    must_in_cv: int
+    should_total: int
+    should_in_master: int
+    should_in_cv: int
+    asks_total: int  # keyword-like asks of the posting
+    asks_backed: int  # ... that the profile demonstrates or lists
+    asks_worded: int  # ... that the CV words
+    backed_not_worded: list[str]  # provable by the profile, missing from the CV (must/should)
+    bullets_shown: int
+    bullets_changed: int  # materially reworded (see MATERIAL_DISTANCE)
+    bullets_improved: int  # changed AND gained something the facts support
+    bullets_changed_not_improved: int
+    bullets_regressed: int  # lost a figure or a posting keyword the original had
+    unchanged: dict[str, int]  # reason -> number of shown bullets still in the original wording
+    rewrites_offered: int  # bullets that got a rewrite that passed every check
+    rewrites_selected: int  # ... and that the layout kept
+    claims_rejected: dict[str, int]  # check -> number of refusals (rewrites and one-line versions)
+    judge_rejected: int
+    space: list[EntrySpace]
+    relevant_share: float | None  # share of the shown bullets with priority >= 4
+
+
+class Diagnostics(Out):
+    """Where the time, the money and the quality went, stage by stage (state of a draft)."""
+
+    pipeline: str
+    fitted_by: str
+    total_ms: int
+    calls: int
+    prompt_tokens: int
+    completion_tokens: int
+    cost: float
+    compiles: dict[str, int]  # baseline / measure / fit / repair / final -> XeLaTeX runs
+    stages: list[StageDiag]
+    call_log: list[CallDiag]
+    metrics: Metrics | None = None
+
+
 class CvDraft(Out):
     id: int
     job_id: int
@@ -272,6 +353,7 @@ class CvDraft(Out):
     strategy: StrategyOut | None = None
     ats: AtsReport | None = None
     review: ReviewOut | None = None
+    diagnostics: Diagnostics | None = None
 
 
 class BulletEdit(BaseModel):

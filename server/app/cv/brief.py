@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import EdenClient
+from app.cv.versions import digest
 from app.matching.llm import JobRequirements
 from app.matching.normalize import quote_supported
 from app.matching.skills import canon, split_skills
@@ -89,8 +90,12 @@ tone: how the employer talks and what they value, in one short sentence (in Engl
 role_title and seniority as the posting states them."""
 
 
-def _cache_key(model: str, text: str) -> str:
-    return hashlib.sha256(f"job-brief\0{BRIEF_VERSION}\0{model}\0{text}".encode()).hexdigest()
+def _cache_key(model: str, text: str, language: str) -> str:
+    """Everything a cached brief depends on: the prompt, the model, the language, the text."""
+    prompt = digest(_SYSTEM, size=12)
+    return hashlib.sha256(
+        f"job-brief\0{BRIEF_VERSION}\0{prompt}\0{model}\0{language}\0{text}".encode()
+    ).hexdigest()
 
 
 def _clean(raw: _RawBrief, job_text: str, language: str) -> JobBrief:
@@ -162,7 +167,7 @@ def build_brief(
 ) -> tuple[JobBrief, float | None]:
     """The brief of a posting, cached by its text. Returns it and the cost (None when cached)."""
     used = model or client.cfg.chat_model
-    key = _cache_key(used, job_text)
+    key = _cache_key(used, job_text, language)
     row = db.scalar(select(AICache).where(AICache.key == key))
     if row is not None:
         return JobBrief.model_validate(row.payload), None
