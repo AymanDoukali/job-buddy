@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.ai import EdenClient
@@ -30,6 +31,16 @@ from app.tailor.render import render
 from app.tailor.schemas import TailorBody, TailorCv, TailorEdits
 
 ENGINE = "tailor"
+
+
+def readable(rec: CvDraftRecord) -> bool:
+    """False for a draft saved by an earlier version of this engine (another shape): it is ignored,
+    and the next tailoring replaces it (its signature differs too)."""
+    try:
+        TailorBody.model_validate(rec.state)
+    except ValidationError:
+        return False
+    return True
 
 
 def to_cv(rec: CvDraftRecord, job: Job, current_version: int, master_hash: str | None) -> TailorCv:

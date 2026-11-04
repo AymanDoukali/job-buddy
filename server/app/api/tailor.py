@@ -11,7 +11,7 @@ from app.services.cv import latest_record, load_master
 from app.services.master import effective_config
 from app.services.profile import is_empty, latest_version
 from app.tailor.schemas import TailorCv, TailorEdits
-from app.tailor.service import ENGINE, create_cv, edit_cv, to_cv
+from app.tailor.service import ENGINE, create_cv, edit_cv, readable, to_cv
 
 router = APIRouter(tags=["tailor"], dependencies=[Depends(require_token)])
 
@@ -58,7 +58,7 @@ def tailor(
 def latest_tailor(request: Request, job_id: int, db: Session = Depends(get_session)) -> TailorCv:
     job = _job(db, job_id)
     rec = latest_record(db, job_id, ENGINE)
-    if rec is None:
+    if rec is None or not readable(rec):  # made by an earlier version of the engine: tailor again
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No tailored CV for this job yet")
     return to_cv(rec, job, _version(db), _master_hash(request))
 
@@ -70,7 +70,7 @@ def edit_tailor(
     """Include or exclude bullets, or switch a text between the rewrite and the original wording.
     Rebuilds the CV and re-checks that it fits."""
     rec = db.get(CvDraftRecord, draft_id)
-    if rec is None or rec.engine != ENGINE:
+    if rec is None or rec.engine != ENGINE or not readable(rec):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Tailored CV not found")
     job = _job(db, rec.job_id)
     cfg = effective_config(request.app.state.cv_config)
