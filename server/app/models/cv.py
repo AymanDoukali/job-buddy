@@ -25,6 +25,9 @@ class CvDraftRecord(Base):
     job_hash: Mapped[str]  # the job's content hash when tailored
     master_hash: Mapped[str] = mapped_column(String(64))  # the master CV it was built from
     language: Mapped[str] = mapped_column(String(8))
+    # Which engine made it: "legacy" (app/cv, frozen) or "tailor" (app/tailor). Same table, same
+    # files under data/cv/<id>/, so autofill and application tracking treat both alike.
+    engine: Mapped[str] = mapped_column(String(16), default="legacy", server_default="legacy")
     state: Mapped[dict] = mapped_column(JSON)
     cost_usd: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

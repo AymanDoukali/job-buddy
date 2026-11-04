@@ -28,6 +28,7 @@ from app.cv.edit import (
 from app.cv.facts import describe_pool
 from app.cv.plan import (
     JudgeItem,
+    add_spares,
     alias_extras,
     alias_groups,
     apply_verdicts,
@@ -35,7 +36,13 @@ from app.cv.plan import (
     judge_candidates,
     judge_items,
 )
-from app.cv.position import clean_positioning, make_positioning
+from app.cv.position import (
+    KEYWORD_KINDS,
+    clean_positioning,
+    education_facts,
+    make_positioning,
+)
+from app.cv.relevance import hints, rank_facts
 from app.cv.risk import risk_reasons
 from app.cv.write import repair_rejected, write_all, write_batch
 
@@ -55,6 +62,14 @@ def stages_v2(
     ctx = edit_context(master, profile, pool)
     master_profil = ctx.sections.summary.original if ctx.sections.summary else ""
 
+    # -- 0 which facts answer the posting, by meaning (advice, never a filter) -----------------
+    rec.mark("relevance")
+    rel = None
+    try:
+        rel = rank_facts(db, client, jtext, pool)
+    except AIError:
+        rec.count("fallback")  # the plan is then made without the ranking
+
     # -- 1 position --------------------------------------------------------------------------
     rec.mark("position")
     try:
@@ -62,7 +77,9 @@ def stages_v2(
             client,
             job_text=jtext,
             language=language,
-            pool_text=describe_pool(pool),
+            pool_text=describe_pool(pool, rel.rank if rel else None),
+            education="\n".join(f"{i}: {t}" for i, t in education_facts(profile)),
+            hints=hints(rel, pool) if rel else "",
             master_profil=master_profil,
             max_projects=cfg.max_projects,
             page_lines=master_budget(master),
@@ -80,6 +97,12 @@ def stages_v2(
         )
         if not brief.requirements:
             raise AIError("bad-response", "no ask of the posting could be matched to its text")
+        # Asks that NO fact of the profile shows: nothing on the CV may claim them.
+        unbacked = [
+            brief.terms_of(r)
+            for r in brief.requirements
+            if r.kind in KEYWORD_KINDS and evidence[r.id].level == "none"
+        ]
     except AIError as e:
         rec.count("fallback")
         notes.append(
@@ -142,17 +165,20 @@ def stages_v2(
     # -- 3 verify -----------------------------------------------------------------------------
     rec.mark("verify")
     aliases = alias_groups(brief)
-    entries, plan_notes = build_entries(pool, plan, cfg.max_projects, strict=True, aliases=aliases)
+    entries, plan_notes = build_entries(
+        pool, plan, cfg.max_projects, strict=True, aliases=aliases, unbacked=unbacked
+    )
     notes += plan_notes
     refused = sum(b.verification == "rejected" for e in entries for b in e.bullets)
     rec.count("refused_by_checks", refused)
+    rec.count("spares_added", add_spares(entries, pool, relevance=rel))  # fills the page
 
     # -- 4 fix: one chance for what the checks refused -----------------------------------------
     if refused:
         rec.mark("fix_rejected")
         try:
             fixed, cost, fix_notes = repair_rejected(
-                client, entries, pool, language=language, aliases=aliases,
+                client, entries, pool, language=language, aliases=aliases, unbacked=unbacked,
                 model=used("writer"), **ai,
             )  # fmt: skip
             costs.append(cost)
@@ -175,13 +201,23 @@ def stages_v2(
         notes += edited.notes
     else:
         apply_columns(raw_edit, ctx, edited)
-        candidates = summary_candidates(raw_edit, ctx, profile, pool, entries, strict=True)
+        candidates = summary_candidates(
+            raw_edit, ctx, profile, pool, entries, strict=True,
+            extra_terms=[strategy.target_title] if strategy.target_title else [],
+            unbacked=unbacked,
+        )  # fmt: skip
 
     items = judge_candidates(entries, pool)
-    risky = _risky(items, entries, pool, aliases)
+    flagged = _risky(items, entries, pool, aliases)  # the lexical risk score: diagnostics
+    risky = items if cfg.judge_all else flagged
     rec.count("judged", len(risky))
     rec.count("judge_skipped", len(items) - len(risky))
-    to_judge = [*risky, *summary_judge_items(candidates, ctx, profile, pool, entries)]
+    rec.count("flagged_by_risk_score", len(flagged))
+    must_not = [g[0] for g in unbacked if g]
+    to_judge = [
+        *risky,
+        *summary_judge_items(candidates, ctx, profile, pool, entries, must_not=must_not),
+    ]
     verdicts: dict = {}
     unjudged = None
     if to_judge:
@@ -218,7 +254,7 @@ def _risky(items: list[JudgeItem], entries, pool, aliases) -> list[JudgeItem]:
         if src is None:
             out.append(item)
             continue
-        known = [*src.skills, *src.stack, *alias_extras(aliases, [*item.sources, *item.context])]
+        known = [*src.known_terms(), *alias_extras(aliases, [*item.sources, *item.context])]
         reasons = risk_reasons(
             item.text,
             item.sources,

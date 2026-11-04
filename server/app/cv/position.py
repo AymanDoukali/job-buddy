@@ -15,6 +15,7 @@ Nothing it says is trusted blindly:
 The result is a `JobBrief` and a `Strategy`, the same shapes the rest of the pipeline already uses.
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -41,6 +42,8 @@ from app.matching.skills import canon
 from app.profile_schema import Profile
 
 Action = Literal["emphasize", "maintain", "compress", "omit"]
+KEYWORD_KINDS = ("skill", "domain")
+MAX_KEYWORDS_PER_FACT = 3
 
 
 class _Req(BaseModel):
@@ -103,12 +106,16 @@ you are given. Notes are in English.
 Return one plan:
 1. Read the posting: role_title and seniority as stated; duties (3 to 8); proof_expected (what the
    employer says they will judge); tone (one short sentence); requirements: each ask with an id
-   (R1, R2... in the order of the posting), term in the posting's own words, variants (other
-   spellings or the English/French form), kind (skill = a tool or technique, domain = a field,
-   proof = something to demonstrate, soft = a trait), importance, and quote = a phrase COPIED
-   EXACTLY from the posting. importance must = the posting says required/mandatory/minimum or it
-   is the core of the job (at most about 12 must); should = expected; nice = a plus. A general duty
-   (running workshops, documentation, watch) is should or nice unless the posting requires it.
+   (R1, R2... in the order of the posting), term, variants (other spellings or the English/French
+   form), kind (skill = a tool or technique, domain = a field, proof = something to demonstrate,
+   soft = a trait), importance, and quote = a phrase COPIED EXACTLY from the posting.
+   - AT LEAST HALF of the asks must come from what the job DOES (its responsibilities: the systems
+     to build, the techniques, the practices), not only from the qualifications list. Qualifications
+     (degree, years, languages) are asks too, but the responsibilities are what the CV must answer.
+   - term = the SHORTEST NAME of the thing, never a sentence: "Python" (not "Strong Python skills"),
+     "Docker", "CI/CD", "RAG", "LLM evaluation", "observability", "guardrails", "MCP".
+   - importance must = the posting says required/mandatory/minimum, or it is the core of the job
+     (at most about 12 must); should = expected; nice = a plus. A core responsibility is must.
 2. Position the candidate: target_title = the title the CV should put forward for this job (a title
    the candidate can honestly hold, from their experience); angle = what a recruiter should conclude
    in ten seconds (one or two sentences); themes = at most 3 lines of argument, each with the ask
@@ -116,14 +123,16 @@ Return one plan:
    should remember after a quick read.
 3. support: for each important ask, the fact ids that show it (empty when none) and an action for
    the CV: emphasize (put it forward), maintain (keep as is), compress (say it briefly), omit.
+   Education lines (EDU1...) may be cited for a degree or training ask; they are never rewritten.
 4. experiences: EVERY experience stays on the CV. For each: priority 1-5 (5 = the entry that carries
    this application); themes it serves; rewrite = how freely its bullets may be reworded for this
-   job (light: mostly as is; moderate: reorder and rephrase; heavy: rebuild around what the job
-   values from the same facts); space = more / same / less than it has today; bullets_target = how
-   many bullets it deserves; facts = the facts to show, best first, each lead (the strongest
-   proof of a must ask) or support, lines 2 for a fact worth two lines or 1, keywords = the
-   posting terms THIS fact itself shows (never a term it does not show). Give more space to what
-   the job values most, less to the rest. Do not repeat the same proof twice.
+   job (moderate by default: reorder and rephrase around what the job values; heavy: rebuild the
+   bullet around it from the same facts; light only when the current wording already fits, and then
+   say why in `why`, in a few words); space = more / same / less than it has today;
+   bullets_target = how many bullets it deserves; facts = the facts to show, best first, each
+   lead (the strongest proof of a must ask) or support, lines 2 for a fact worth two lines or 1,
+   keywords = the posting terms THIS fact itself shows (never a term it does not show). Give more
+   space to what the job values most, less to the rest. Do not repeat the same proof twice.
 5. projects: best first, with the same fields; include=false for irrelevant ones. Prefer a project
    that proves a must ask the experiences do not.
 6. redundant: groups of fact ids that prove the same thing (the CV should keep one of each group).
@@ -145,6 +154,8 @@ def make_positioning(
     temperature: float | None,
     timeout: float | None,
     max_tokens: int | None,
+    education: str = "",
+    hints: str = "",
 ):
     user = (
         f"<posting>\n{job_text}\n</posting>\n\n"
@@ -152,6 +163,8 @@ def make_positioning(
         f"<current_profil>\n{master_profil or '(none)'}\n</current_profil>\n\n"
         f"The master CV fills about {page_lines} lines with its experiences and projects; show at "
         f"most {max_projects} projects.\n\n<candidate_entries>\n{pool_text}\n</candidate_entries>"
+        + (f"\n\n<education>\n{education}\n</education>" if education else "")
+        + (f"\n\n<relevance_hints>\n{hints}\n</relevance_hints>" if hints else "")
     )
     return client.chat_json(
         [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user}],
@@ -161,6 +174,61 @@ def make_positioning(
         timeout=timeout,
         max_tokens=max_tokens,
     )
+
+
+# -- terms and education --------------------------------------------------------------------
+_QUALITY = (
+    r"(?:strong|solid|good|deep|excellent|advanced|proven|hands[- ]on|working|practical|basic)"
+)
+_KNOW = r"(?:knowledge|experience|expertise|familiarity|proficiency|understanding|mastery)"
+_LEAD = re.compile(
+    rf"^(?:{_QUALITY}\s+)*(?:{_KNOW}\s+(?:of|with|in)\s+|"
+    r"(?:connaissance|ma[iî]trise|exp[eé]rience|pratique)\s+"
+    r"(?:de la |de l'|de |du |des |d'|en |avec )\s*)?",
+    re.IGNORECASE,
+)
+_TAIL = re.compile(
+    r"\s+(?:skills?|experience|expertise|knowledge|pipelines?|comp[eé]tences?)$", re.IGNORECASE
+)
+_PAREN = re.compile(r"^(.*?)\s*\(([^()]+)\)\s*$")
+
+
+def canonical_variants(term: str) -> list[str]:
+    """Shorter spellings of an ask written as a phrase: "Strong Python skills" -> "Python",
+    "Working knowledge of containerization (Docker)" -> "containerization", "Docker". Evidence is
+    looked up with every spelling, so the phrase around the name no longer hides it."""
+    out: list[str] = []
+
+    def add(t: str) -> None:
+        t = t.strip(" ,;.")
+        if len(t) >= 2 and t.lower() != term.strip().lower() and t not in out:
+            out.append(t)
+
+    t = term.strip()
+    for _ in range(2):
+        t2 = _TAIL.sub("", _LEAD.sub("", t, count=1)).strip()
+        if t2 == t:
+            break
+        t = t2
+    m = _PAREN.match(t)
+    if m:
+        add(m.group(1))
+        add(m.group(2))
+    else:
+        add(t)
+    return out
+
+
+def education_facts(profile: Profile) -> list[tuple[str, str]]:
+    """The profile's education as numbered lines (EDU1...). Evidence for a degree or training ask;
+    never rewritten, never put on the CV by this step (the master's own Education stays)."""
+    lines = []
+    for n, e in enumerate(profile.education, start=1):
+        text = ", ".join(x for x in (e.degree, e.field, e.school) if x)
+        dates = " - ".join(x for x in (e.start, e.end) if x)
+        if text:
+            lines.append((f"EDU{n}", text + (f" ({dates})" if dates else "")))
+    return lines
 
 
 # -- checking what came back -----------------------------------------------------------------
@@ -184,7 +252,14 @@ def to_brief(raw: _RawPositioning, job_text: str, language: str) -> tuple[JobBri
             BriefRequirement(
                 id=new_id,
                 term=r.term,
-                variants=r.variants,
+                variants=list(
+                    dict.fromkeys(
+                        [
+                            *r.variants,
+                            *(canonical_variants(r.term) if r.kind in KEYWORD_KINDS else []),
+                        ]
+                    )
+                )[:8],
                 kind=r.kind,
                 importance=r.importance,
                 quote=r.quote,
@@ -263,6 +338,15 @@ def clean_positioning(
         gaps=gaps,
     )
     strategy = clean_strategy(shaped, pool, brief, evidence, max_projects)
+    _keywords_from_evidence(strategy, brief, evidence)
+    edu_ids = {i for i, _ in education_facts(profile)}
+    shown_by_education = {
+        idmap[s.req_id]
+        for s in raw.support
+        if s.req_id in idmap and any(f in edu_ids for f in s.fact_ids)
+    }
+    if shown_by_education:  # a degree ask the education answers is not a gap
+        strategy.gaps = [g for g in strategy.gaps if g.requirement_id not in shown_by_education]
     strategy.target_title = raw.target_title.strip()
     strategy.takeaway = raw.takeaway.strip()
     strategy.strengths = [s.strip() for s in raw.strengths if s.strip()]
@@ -284,3 +368,21 @@ def clean_positioning(
         )
         strategy.titles[ref] = by_ref[ref].title
     return brief, evidence, strategy
+
+
+def _keywords_from_evidence(
+    strategy: Strategy, brief: JobBrief, evidence: dict[str, Evidence]
+) -> None:
+    """The posting keywords each planned fact shows, decided by code from the evidence (which facts
+    mention which ask), not by the model's word. They feed the writer's "keywords to carry" and the
+    check that a rewrite does not drop them. Must asks first, at most MAX_KEYWORDS_PER_FACT."""
+    order = {"must": 0, "should": 1, "nice": 2}
+    asks = sorted(
+        (r for r in brief.requirements if r.kind in KEYWORD_KINDS and r.importance != "nice"),
+        key=lambda r: order[r.importance],
+    )
+    plans = [*strategy.experiences.values(), *(p for _, p in strategy.projects)]
+    for facts in plans:
+        for fp in facts:
+            shown = [r.term for r in asks if fp.fact_id in evidence[r.id].fact_ids]
+            fp.keywords = list(dict.fromkeys([*shown, *fp.keywords]))[:MAX_KEYWORDS_PER_FACT]

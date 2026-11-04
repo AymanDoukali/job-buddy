@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from app.ai import EdenClient
 from app.ai.eden import AIError
 from app.cv.brief import JobBrief
-from app.cv.checks import check_bullet, qualifier_problems
+from app.cv.checks import check_bullet, unbacked_problems
 from app.cv.evidence import evidence_for_term
 from app.cv.facts import PoolEntry
 from app.cv.latex import MasterCv, normalize_text, unescape
@@ -325,13 +325,20 @@ def summary_candidates(
     entries: list[CvEntry],
     *,
     strict: bool = False,
+    extra_terms: list[str] | None = None,
+    unbacked: list[list[str]] | None = None,
 ) -> list[Candidate]:
-    """The proposed Profil texts after the deterministic checks (nothing is judged here)."""
+    """The proposed Profil texts after the deterministic checks (nothing is judged here).
+
+    `extra_terms`: names the plan itself introduced and the text may use (its target title).
+    `unbacked`: asks of the posting no fact shows; the text must not claim them. The qualifier
+    check of the bullets is NOT applied here: a Profil is a summary, and the judge (which always
+    reads it) refuses a dropped qualifier by meaning."""
     summary = ctx.sections.summary
     if summary is None:
         return []
     sources = _sources(profile, summary.original, pool, entries)
-    terms = list(ctx.pool_map.values())
+    terms = [*ctx.pool_map.values(), *(extra_terms or [])]
     out: list[Candidate] = []
     for key, text, limit in (
         ("summary", raw.summary_full, SUMMARY_CHARS),
@@ -341,7 +348,7 @@ def summary_candidates(
         if text and fold(text) != fold(summary.original):
             problems = check_bullet(text, sources, terms, max_chars=limit + 40)
             if strict:
-                problems += qualifier_problems(text, [profile.summary or "", summary.original])
+                problems += unbacked_problems(text, unbacked or [])
             out.append((key, text, problems))
     return out
 
@@ -352,12 +359,17 @@ def summary_judge_items(
     profile: Profile,
     pool: list[PoolEntry],
     entries: list[CvEntry],
+    must_not: list[str] | None = None,
 ) -> list[JudgeItem]:
     summary = ctx.sections.summary
     if summary is None:
         return []
     sources = _sources(profile, summary.original, pool, entries)
-    return [JudgeItem(k, t, sources[:12], []) for k, t, problems in candidates if not problems]
+    return [
+        JudgeItem(k, t, sources[:12], [], must_not=must_not or [])
+        for k, t, problems in candidates
+        if not problems
+    ]
 
 
 def finish_summary(

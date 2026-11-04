@@ -9,7 +9,7 @@ the user can see why.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -18,9 +18,14 @@ from app.ai import EdenClient
 from app.cv.checks import (
     check_bullet,
     compact_problems,
+    dropped_keyword_problems,
+    filler_problems,
     keyword_problems,
+    lost_figure_problems,
+    lost_names_problems,
     qualifier_problems,
     scope_problems,
+    unbacked_problems,
 )
 from app.cv.facts import PoolEntry
 from app.cv.latex import normalize_text, unescape
@@ -40,6 +45,8 @@ class _PlanBullet(BaseModel):
     sources: list[str] = Field(min_length=1, max_length=4)
     priority: int = Field(ge=1, le=5)
     keywords_used: list[str] = Field(default_factory=list, max_length=8)
+    # Pipeline v2: posting keywords the plan said the main fact carries; the text must keep them.
+    keep: list[str] = Field(default_factory=list, max_length=6)
 
 
 class _PlanEntry(BaseModel):
@@ -55,7 +62,15 @@ class _RawPlan(BaseModel):
 
 class _Verdict(BaseModel):
     id: str
-    verdict: Literal["faithful", "adds_claim", "stronger", "scope_changed", "drops_qualifier"]
+    verdict: Literal[
+        "faithful",
+        "adds_claim",
+        "stronger",
+        "scope_changed",
+        "drops_qualifier",
+        "merges_ideas",
+        "changes_meaning",
+    ]
     reason: str = Field(default="", max_length=300)
 
 
@@ -74,7 +89,13 @@ bullet give a verdict:
 - scope_changed: changes who, what, where or when;
 - drops_qualifier: removes a qualifier that limits a claim, so the claim now reads as broader
   (backtest, en cours, prototype, not deployed, used but not deployed...). Only when the sources
-  or the context carry that qualifier and the bullet still states the claim without it.
+  or the context carry that qualifier and the bullet still states the claim without it;
+- merges_ideas: fuses two separate things of the sources into one (two systems become one, a
+  property of A is attached to B);
+- changes_meaning: a word that names something different from the source's ("tool calling" is
+  not "integration", "evaluated" is not "optimised", "used" is not "built").
+Some bullets list "Must NOT be claimed": things the candidate's profile cannot back. A bullet
+that claims one, even in other words, is adds_claim.
 Examples. Sources: "Fiabilisation : sorties structurées (Instructor), retries (Tenacity), logs
 JSONL". Bullet: "Fiabilisation : sorties structurées, retries et logs" -> faithful (details
 omitted). Sources: "18,5 % de rendement annualisé (backtest)". Bullet: "18,5 % de rendement
@@ -127,9 +148,12 @@ def check_text(
     strict: bool = False,
     aliases: list[list[str]] | None = None,
     max_chars: int | None = None,
+    keep: list[str] | None = None,
+    unbacked: list[list[str]] | None = None,
 ) -> list[str]:
-    """Every deterministic check of one wording against the facts it cites. `strict` adds the
-    qualifier and scope checks (pipeline v2)."""
+    """Every deterministic check of one wording against the facts it cites. `strict` (pipeline v2)
+    adds the qualifier and scope checks, and refuses a rewrite that is WORSE than its fact: it
+    loses a figure, drops a planned keyword or pads with filler."""
     evidence = [f.text for f in facts] + context + [f.text for f in facts if f.latex is not None]
     known = [*terms, *alias_extras(aliases, evidence)]
     kwargs = {} if max_chars is None else {"max_chars": max_chars}
@@ -140,6 +164,12 @@ def check_text(
     if strict:
         problems += qualifier_problems(text, [f.text for f in facts])
         problems += scope_problems(text, [*evidence, *known])
+        problems += filler_problems(text, [*evidence, *known])
+        if facts:
+            problems += lost_figure_problems(text, facts[0].text)
+            problems += lost_names_problems(text, facts[0].text)
+        problems += dropped_keyword_problems(text, keep or [])
+        problems += unbacked_problems(text, unbacked or [])
     return problems
 
 
@@ -150,6 +180,7 @@ def _bullets(
     *,
     strict: bool = False,
     aliases: list[list[str]] | None = None,
+    unbacked: list[list[str]] | None = None,
 ) -> list[CvBullet]:
     context = [f.text for f in entry.facts if f.kind == "context"]
     out: list[CvBullet] = []
@@ -169,12 +200,20 @@ def _bullets(
         if primary.latex is not None:
             original = normalize_text(unescape(primary.latex))
         unchanged = _same_text(tailored, original) and len(facts) == 1
-        terms = entry.skills + entry.stack
+        terms = entry.known_terms()
         problems = (
             []
             if unchanged
             else check_text(
-                tailored, facts, context, terms, pb.keywords_used, strict=strict, aliases=aliases
+                tailored,
+                facts,
+                context,
+                terms,
+                pb.keywords_used,
+                strict=strict,
+                aliases=aliases,
+                keep=pb.keep,
+                unbacked=unbacked,
             )
         )
         short = normalize_text(pb.short)
@@ -186,7 +225,14 @@ def _bullets(
         short_problems = (
             [
                 *check_text(
-                    short, facts, context, terms, pb.keywords_used, strict=strict, aliases=aliases
+                    short,
+                    facts,
+                    context,
+                    terms,
+                    pb.keywords_used,
+                    strict=strict,
+                    aliases=aliases,
+                    unbacked=unbacked,
                 ),
                 *compact_problems(short, tailored, original),
             ]
@@ -224,6 +270,7 @@ def build_entries(
     *,
     strict: bool = False,
     aliases: list[list[str]] | None = None,
+    unbacked: list[list[str]] | None = None,
 ) -> tuple[list[CvEntry], list[str]]:
     """The plan as entries: all master experiences in the master's order, projects in the AI's."""
     notes: list[str] = []
@@ -234,7 +281,9 @@ def build_entries(
     for e in (x for x in pool if x.kind == "experience"):
         planned = exp_plans.get(e.ref)
         bullets = (
-            _bullets(e, planned.bullets, notes, strict=strict, aliases=aliases) if planned else []
+            _bullets(e, planned.bullets, notes, strict=strict, aliases=aliases, unbacked=unbacked)
+            if planned
+            else []
         )
         if not bullets:  # the AI skipped it: keep what the CV says today
             notes.append(
@@ -248,12 +297,71 @@ def build_entries(
         e = by_ref.get(p.ref)
         if e is None or e.kind != "project" or e.ref in seen or len(seen) >= max_projects:
             continue
-        bullets = _bullets(e, p.bullets, notes, strict=strict, aliases=aliases)
+        bullets = _bullets(e, p.bullets, notes, strict=strict, aliases=aliases, unbacked=unbacked)
         if not bullets:
             continue
         seen.add(e.ref)
         entries.append(_entry(e, e.master_index, bullets, _stack(e, p.stack, notes), e.stack))
     return entries, notes
+
+
+SPARES_PER_ENTRY = 8  # bullets an entry may offer the layout, planned ones included
+
+
+def _spare_priority(fact, relevance) -> int:
+    base = 2 if fact.latex is not None else 1
+    if relevance is None:
+        return base
+    return {2: 4, 1: 3}.get(relevance.tier(fact.id), base)
+
+
+def add_spares(
+    entries: list[CvEntry], pool: list[PoolEntry], limit: int = SPARES_PER_ENTRY, relevance=None
+) -> int:
+    """Offer the facts the plan did not write as extra candidates, in their current wording.
+
+    A plan names a few facts per entry; if the page is wider than that, the layout would have
+    nothing to fill it with and the CV would end with blank space. Spares carry the lowest
+    priorities (the master's own bullets before the profile's other facts), so the layout drops
+    them first when space is short. They are the original wording: nothing to check or judge.
+    With a `relevance` ranking (cv/relevance.py) the most relevant facts of the profile rank
+    higher (top third 4, middle third 3, the rest 1-2), so the facts that answer the posting
+    are the first the layout reaches for. Returns how many were added."""
+    by_id = {e.id: e for e in pool}
+    added = 0
+    for entry in entries:
+        src = by_id[entry.id]
+        cited = {fid for b in entry.bullets for fid in b.sources}
+        spares = [f for f in src.facts if f.kind == "bullet" and f.id not in cited]
+        if relevance is not None:
+            spares.sort(key=lambda f: relevance.rank.get(f.id, 10**6))
+        else:
+            spares.sort(key=lambda f: f.latex is None)  # on the master today first
+        taken = [int(b.id.rsplit(".b", 1)[1]) for b in entry.bullets if ".b" in b.id]
+        n = max(taken, default=0)
+        for f in spares:
+            if len(entry.bullets) >= limit:
+                break
+            n += 1
+            original = normalize_text(unescape(f.latex) if f.latex is not None else f.text)
+            entry.bullets.append(
+                CvBullet(
+                    id=f"{entry.ref}.b{n}",
+                    sources=[f.id],
+                    source_texts=[f.text],
+                    original=original,
+                    original_latex=f.latex,
+                    tailored=original,
+                    use="original",
+                    included=True,
+                    priority=_spare_priority(f, relevance),
+                    verification="unchanged",
+                    problems=[],
+                    judge=None,
+                )
+            )
+            added += 1
+    return added
 
 
 def _current_cv_bullets(e: PoolEntry) -> list[CvBullet]:
@@ -306,6 +414,7 @@ class JudgeItem:
     sources: list[str]
     context: list[str]
     ongoing: bool = False
+    must_not: list[str] = field(default_factory=list)  # asks the profile cannot back
 
 
 def judge_items(
@@ -323,6 +432,7 @@ def judge_items(
         f"[{i.key}]{' (work is ONGOING)' if i.ongoing else ''}\n"
         f"Sources: {' | '.join(i.sources)}"
         + (f"\nContext: {' | '.join(i.context)}" if i.context else "")
+        + (f"\nMust NOT be claimed: {', '.join(i.must_not)}" if i.must_not else "")
         + f"\nBullet: {i.text}"
         for i in items
     ]

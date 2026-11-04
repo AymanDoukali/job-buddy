@@ -37,6 +37,12 @@ _RULES = (
     ("The keyword '", "keyword"),
     ("must open like", "opening"),
     ("is empty", "empty"),
+    ("Drops the qualifier", "qualifier"),
+    ("Claims a scope", "scope"),
+    ("Loses the figure", "lost_figure"),
+    ("Drops the posting keyword", "dropped_keyword"),
+    ("Uses filler", "filler"),
+    ("Not checked", "unjudged"),
 )
 
 

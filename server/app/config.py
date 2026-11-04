@@ -81,6 +81,15 @@ class CvConfig(BaseModel):
     # Which tailoring pipeline `POST /jobs/{id}/cv` runs: "legacy" (brief, strategy, one writer
     # per entry, editor) or "v2" (one positioning call, one batched rewrite, risk-based judge).
     pipeline: Literal["legacy", "v2"] = "legacy"
+    # The language of the tailored bullets, Profil and Skills: "master" = the master CV's own
+    # language (default: no translation, so no figure or tool gets lost in it), "posting" = the
+    # posting's language, or "fr" / "en" to force one.
+    language: Literal["master", "posting", "fr", "en"] = "master"
+    # v2: send EVERY changed rewrite to the judge (a few hundredths of a cent), not only the ones
+    # a lexical risk score flags: a rewrite can distort meaning using only familiar words.
+    judge_all: bool = True
+    # Off = the reviewer only reports; it no longer rewrites bullets (its repairs made some worse).
+    review_repairs: bool = True
     # Upper bound on the answer of the big v2 calls (positioning, batched rewrite), in tokens.
     max_output_tokens: int = Field(default=8000, ge=1000, le=32000)
     # How many writer calls run at once (one per experience or project).
@@ -213,6 +222,30 @@ def load_apply_config(path: Path | None = None) -> ApplyConfig:
 def load_cv_config(path: Path | None = None) -> CvConfig:
     raw = yaml.safe_load((path or settings.config_path).read_text(encoding="utf-8")) or {}
     return CvConfig.model_validate(raw.get("cv") or {})
+
+
+Faithfulness = Literal["strict", "balanced", "bold", "stretch"]
+
+
+class TailorConfig(BaseModel):
+    """The new CV tailoring (config.yaml, section `tailor`). The master, LaTeX and project limit
+    still come from `cv`."""
+
+    # How far the writer may go beyond the profile's facts (see app/tailor/prompts/levels.md).
+    faithfulness: Faithfulness = "balanced"
+    # Models; None = `ai.chat_model`. A bigger model must EARN its cost (python -m app.cv_eval).
+    model: str | None = None
+    audit_model: str | None = None
+    # Off = no fact-checking call: the writer's own claims decide what is kept.
+    audit: bool = True
+    temperature: float | None = Field(default=None, ge=0, le=2)  # None = not sent
+    max_output_tokens: int = Field(default=8000, ge=1000, le=32000)
+    timeout_seconds: float = Field(default=180, ge=10, le=900)
+
+
+def load_tailor_config(path: Path | None = None) -> TailorConfig:
+    raw = yaml.safe_load((path or settings.config_path).read_text(encoding="utf-8")) or {}
+    return TailorConfig.model_validate(raw.get("tailor") or {})
 
 
 settings = Settings()

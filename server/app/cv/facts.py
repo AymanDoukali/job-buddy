@@ -43,6 +43,11 @@ class PoolEntry:
     def fact(self, fact_id: str) -> Fact | None:
         return next((f for f in self.facts if f.id == fact_id), None)
 
+    def known_terms(self) -> list[str]:
+        """Names this entry may use freely: its skills, its stack and its own title (the CV prints
+        the project's name, so "PII" in "Détection de PII" is not a name a rewrite invents)."""
+        return [*self.skills, *self.stack, self.title, self.subtitle]
+
     @property
     def on_cv(self) -> bool:
         return self.call is not None
@@ -164,8 +169,16 @@ def _facts(ref: str, profile_bullets: list[str], master_items: list[str]) -> lis
     return facts
 
 
-def describe_pool(pool: list[PoolEntry]) -> str:
-    """The pool as the AI reads it."""
+STUB_CHARS = 70
+
+
+def describe_pool(
+    pool: list[PoolEntry], ranks: dict[str, int] | None = None, full_per_entry: int = 8
+) -> str:
+    """The pool as the AI reads it. With `ranks` (fact id -> 1 = most relevant to the posting)
+    each fact is tagged with its rank, and the facts beyond the `full_per_entry` most relevant
+    of an entry (and not on the CV today) shrink to a one-line stub: the model still sees
+    that they exist, at a fraction of the tokens."""
     blocks = []
     for e in pool:
         head = f"## {e.ref} [{e.kind}] {e.title}"
@@ -182,6 +195,16 @@ def describe_pool(pool: list[PoolEntry]) -> str:
         for f in e.facts:
             tag = {"bullet": "", "context": " (context, not a bullet)"}[f.kind]
             cv = "  [current CV wording]" if f.latex is not None else ""
-            lines.append(f"{f.id}{tag}{cv}: {f.text}")
+            if ranks is None or f.kind != "bullet":
+                lines.append(f"{f.id}{tag}{cv}: {f.text}")
+                continue
+            rank = ranks.get(f.id)
+            top = sorted(ranks.get(x.id, 10**6) for x in e.facts if x.kind == "bullet")
+            keep = f.latex is not None or rank is None or rank <= top[:full_per_entry][-1]
+            mark = f" [relevance #{rank}]" if rank is not None else ""
+            if keep:
+                lines.append(f"{f.id}{mark}{cv}: {f.text}")
+            else:
+                lines.append(f"{f.id}{mark} (stub): {f.text[:STUB_CHARS].rstrip()}...")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)

@@ -83,6 +83,10 @@ def edit_cv(
     """Include/exclude bullets and entries, or switch a bullet between the rewrite and the
     original wording. Rebuilds the CV and re-checks that it fits."""
     rec = _record(db, draft_id)
+    if rec.engine != "legacy":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "This CV is edited through /tailor/{id}"
+        )
     job = _job(db, rec.job_id)
     cfg = effective_config(request.app.state.cv_config)
     return apply_edits(db, rec, job, edits, _version(db), cfg)

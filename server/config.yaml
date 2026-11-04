@@ -35,6 +35,9 @@ cv:
   # rewrites, then layout and review. legacy = brief, strategy, one writer per entry, editor, judge
   # on everything. Compare them on your own jobs with: uv run python -m app.cv_eval
   pipeline: v2
+  # Language of the rewritten bullets, Profil and Skills: master (the language of YOUR master CV,
+  # no translation, nothing lost in it), posting (the posting's language), or fr / en to force one.
+  language: master
   max_output_tokens: 8000   # cap on the answer of the two big v2 calls
 
   # The AI steps of tailoring, in pipeline order. A step without a model of its own uses
@@ -56,8 +59,30 @@ cv:
   # temperature: 0.0        # left out = not sent (reasoning-class models only accept their default)
   ai_timeout_seconds: 180   # per call: the big v2 calls and strong models can be slow
   max_repair_rounds: 2      # times the composer may correct itself after a real measurement
-  ai_compose: true          # false = the knapsack solver chooses alone (no composer call)
-  review: true              # false = no reviewer call and no repair round
+  ai_compose: false         # false = the measured knapsack solver chooses alone (no composer call)
+  review: true              # false = no reviewer call at all
+  review_repairs: false     # true = the reviewer's style fixes rewrite bullets (they made some worse)
+  judge_all: true           # v2: the judge reads every changed rewrite (cheap), not only risky ones
+
+tailor:
+  # The new CV tailoring (app/tailor): ONE writing call, ONE fact-checking call, the master's layout
+  # untouched. The master, LaTeX and the project limit still come from `cv:` above. The prompts are
+  # plain text you can edit: server/app/tailor/prompts/ (write.md, levels.md, audit.md).
+  #
+  # How far the writer may go beyond your profile's facts (levels.md):
+  #   strict    only what the facts literally say
+  #   balanced  stronger framing allowed, each case flagged as "emphasis"      (default)
+  #   bold      + natural inferences (a FastAPI service implies Python), flagged "inference"
+  #   stretch   same CV as bold; extra claims that would help come back as suggestions to confirm
+  # An addition never reaches the CV at any level. The panel can ask for another level per CV.
+  faithfulness: balanced
+  # Models; empty = ai.chat_model. A bigger one must EARN its cost: python -m app.cv_eval
+  # model: azure/gpt-4o-mini
+  # audit_model: azure/gpt-4o-mini
+  audit: true               # false = no fact-checking call; the writer's own claims decide
+  # temperature: 0.0        # left out = not sent (reasoning-class models only accept their default)
+  max_output_tokens: 8000
+  timeout_seconds: 180
 
 apply:
   # Application forms. The AI is used only for open questions ("why this company?", cover letter text)

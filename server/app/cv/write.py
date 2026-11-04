@@ -175,6 +175,7 @@ def _write_entry(
 def _to_plan_entry(entry: PoolEntry, plans: list[FactPlan], written: _Written) -> _PlanEntry:
     priority = _priorities(plans)
     planned = set(priority)
+    keep = {p.fact_id: p.keywords for p in plans}
     bullets: list[_PlanBullet] = []
     for wb in written.bullets:
         sources = [s for s in dict.fromkeys(wb.sources) if s in planned]
@@ -187,6 +188,7 @@ def _to_plan_entry(entry: PoolEntry, plans: list[FactPlan], written: _Written) -
                 sources=sources,
                 priority=priority[sources[0]],
                 keywords_used=wb.keywords_used,
+                keep=keep.get(sources[0], []),
             )
         )
     return _PlanEntry(ref=entry.ref, bullets=bullets[:8], stack=written.stack)
@@ -280,10 +282,21 @@ For each entry, in the order given, return its bullets in the order of its facts
   the figure). Prefer the concrete (figures, tools, scope) to the generic. When the posting's
   keyword names the SAME thing as the fact, use the posting's term; never stuff a keyword the fact
   does not show. Keep tense and voice consistent across the CV; openings may vary.
+  KEEP every figure and every tool or product name the fact gives (a bullet that turns "86,7 %" or
+  "FAISS + BM25" into "a high score" or "an advanced retriever" is a worse bullet and is refused).
+  No padding: never "successfully", "extensive", "robust", "cutting-edge", "ensuring".
+  A rewrite must say AT LEAST AS MUCH as its fact: reframe and reorder, do not cut. If space forces
+  a cut, cut what the job values least, never a figure, a tool or a distinct idea. Never fuse two
+  separate things of the fact into one (two systems, two results), and keep each verb's meaning
+  ("tool calling" is not "integration", "evaluated" is not "optimised").
 - keywords_used: the posting keywords your text really contains.
 The entry's rewrite level tells how far to go: light = stay close to the current wording and change
 only what the job needs; moderate = reorder and rephrase; heavy = rebuild around the job's
 priorities. A bullet that is already the best way to say it may stay as it is.
+Example. Fact: "Mise en place d'un pipeline RAG avec FAISS et BM25, évalué sur 12 configurations
+(score de 0,81)." Weak (generic, figures lost): "Mise en place d'un pipeline de recherche
+performant avec une évaluation approfondie." Good (rebuilt around the technique, figures and tools
+kept): "Pipeline RAG hybride (FAISS + BM25) : 12 configurations évaluées, score de 0,81."
 
 Keep every figure, tool, name and qualifier exactly as the fact states it ("en cours", "backtest",
 "non déployée en production", "used, not deployed"). Never turn an objective, a design, a test or a
@@ -497,6 +510,7 @@ def repair_rejected(
     *,
     language: str,
     aliases: list[list[str]] | None,
+    unbacked: list[list[str]] | None = None,
     model: str | None,
     temperature: float | None,
     timeout: float | None,
@@ -545,12 +559,16 @@ def repair_rejected(
             text,
             facts,
             context,
-            [*src.skills, *src.stack],
+            src.known_terms(),
             fix.keywords_used,
             strict=True,
             aliases=aliases,
+            unbacked=unbacked,
         )
         if problems:
+            notes.append(
+                f"{b.id}: the corrected rewrite was refused too ({problems[0].rstrip('.')})."
+            )
             continue
         notes.append(
             f"{b.id}: a first rewrite was refused ({b.problems[0].rstrip('.')}); "

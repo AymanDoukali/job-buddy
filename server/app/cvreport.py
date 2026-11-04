@@ -151,6 +151,11 @@ def build_report(job: dict, rec: dict, state: dict, show_all: bool = False) -> s
                     else ""
                 )
             )
+            for why in [*sec.get("problems", []), sec.get("judge") or ""]:
+                if why:
+                    add(f"    {name} rewrite refused: {why}")
+            if sec.get("tailored") and sec["verification"] == "rejected" and name == "summary":
+                add(f"    refused text: {sec['tailored']}")
 
     ats = state.get("ats")
     if ats:
@@ -218,16 +223,22 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
+    # Only the legacy engine's drafts have this shape (the column does not exist before 0009).
+    columns = {r[1] for r in db.execute("pragma table_info(cv_drafts)")}
+    legacy = " and engine = 'legacy'" if "engine" in columns else ""
     if args.draft:
-        row = db.execute("select * from cv_drafts where id = ?", (args.draft,)).fetchone()
+        row = db.execute(f"select * from cv_drafts where id = ?{legacy}", (args.draft,)).fetchone()
     elif args.job:
         row = db.execute(
-            "select * from cv_drafts where job_id = ? order by id desc limit 1", (args.job,)
+            f"select * from cv_drafts where job_id = ?{legacy} order by id desc limit 1",
+            (args.job,),
         ).fetchone()
     else:
-        row = db.execute("select * from cv_drafts order by id desc limit 1").fetchone()
+        row = db.execute(
+            f"select * from cv_drafts where 1 = 1{legacy} order by id desc limit 1"
+        ).fetchone()
     if row is None:
-        print("No such draft.", file=sys.stderr)
+        print("No such legacy draft (the new engine's drafts are not covered).", file=sys.stderr)
         return 1
     job = db.execute(
         "select id, title, company from jobs where id = ?", (row["job_id"],)

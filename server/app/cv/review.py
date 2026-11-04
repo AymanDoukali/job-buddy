@@ -59,7 +59,9 @@ List at most 8 issues, worst first, each with:
 - target_id: the bullet id, or "summary", "skills", or "cv" for the whole page.
 - instruction: one concrete sentence that can be followed WITHOUT any new fact (e.g. "Open with
   the action noun 'Conception de' like the other bullets of this job"). Never ask for an invented
-  figure, tool or result.
+  figure, tool or result. Never ask to change the candidate's status, title or seniority (a student
+  stays a student), nor to state a degree, a number of years or a skill the CV does not already
+  show: an ask of the posting that the profile cannot prove is a gap, not an issue to fix.
 Only report real problems. An empty list is a good answer. Write in English; summary = two
 sentences on the CV's main strength and main weakness."""
 

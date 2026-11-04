@@ -334,7 +334,7 @@ def run_pipeline(
                 costs.append(cost)
             except AIError as e:
                 notes.append(f"The reviewer could not read the CV ({e.message}).")
-        if review is not None and repairable(review):
+        if review is not None and cfg.review_repairs and repairable(review):
             rec.mark("repair")
             fixed_entries, changed, cost = apply_repairs(
                 client,

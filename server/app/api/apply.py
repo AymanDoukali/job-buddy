@@ -53,7 +53,7 @@ def _cv_attachment(
         _, master_hash = load_master(cfg)
     except CvError:
         pass  # no readable master: judge freshness by the profile and the job only
-    rec = latest_record(db, job.id)
+    rec = latest_record(db, job.id, None)  # the newest tailored CV, whichever engine made it
     if rec is not None and rec.state["layout"]["fits"] and (draft_dir(rec.id) / "cv.pdf").is_file():
         fresh = (
             rec.profile_version == profile_version

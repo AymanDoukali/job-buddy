@@ -45,6 +45,8 @@ def signature(cfg: CvConfig, default_model: str, pipeline: str = "legacy") -> di
             "ai_compose": cfg.ai_compose,
             "review": cfg.review,
             "max_repair_rounds": cfg.max_repair_rounds,
+            "language": cfg.language,
+            "max_output_tokens": cfg.max_output_tokens,
         },
     }
     return {"digest": digest(json.dumps(parts, sort_keys=True)), "parts": parts}

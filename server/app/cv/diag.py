@@ -34,6 +34,9 @@ class RecordingClient:
             messages, schema, **kw,
         )  # fmt: skip
 
+    def embed(self, texts, **kw):
+        return self._rec.record("embed", kw.get("model"), self._inner.embed, texts, **kw)
+
     def chat(self, messages, **kw):
         return self._rec.record("text", kw.get("model"), self._inner.chat, messages, **kw)
 

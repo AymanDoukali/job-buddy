@@ -108,14 +108,29 @@ _FR = (" le ", " la ", " les ", " des ", " et ", " pour ", " une ", " vous ", " 
 _EN = (" the ", " and ", " for ", " with ", " you ", " our ", " will ", " are ", " to ", " of ")
 
 
+def detect_text_language(text: str) -> str:
+    """fr or en, by counting common words (French when it is a tie)."""
+    text = f" {text.lower()} "
+    fr = sum(text.count(w) for w in _FR)
+    en = sum(text.count(w) for w in _EN)
+    return "en" if en > fr else "fr"
+
+
 def detect_language(job: Job) -> str:
     declared = (job.language or "").lower()[:2]
     if declared in ("fr", "en"):
         return declared
-    text = f" {job.description_text[:3000].lower()} "
-    fr = sum(text.count(w) for w in _FR)
-    en = sum(text.count(w) for w in _EN)
-    return "en" if en > fr else "fr"
+    return detect_text_language(job.description_text[:3000])
+
+
+def cv_language(cfg: CvConfig, job: Job, master: MasterCv) -> str:
+    """The language the tailored text is written in (`cv.language`): the master's own by default."""
+    if cfg.language in ("fr", "en"):
+        return cfg.language
+    if cfg.language == "posting":
+        return detect_language(job)
+    text = text_of_master(master, original_sections(master))
+    return detect_text_language(f"{text.summary} {text.bullets}"[:4000])
 
 
 # -- drafts ---------------------------------------------------------------------------------
@@ -245,13 +260,12 @@ def to_draft(
     )
 
 
-def latest_record(db: Session, job_id: int) -> CvDraftRecord | None:
-    return db.scalar(
-        select(CvDraftRecord)
-        .where(CvDraftRecord.job_id == job_id)
-        .order_by(CvDraftRecord.id.desc())
-        .limit(1)
-    )
+def latest_record(db: Session, job_id: int, engine: str | None = "legacy") -> CvDraftRecord | None:
+    """The newest draft of a job made by `engine` ("legacy" or "tailor"); None = any engine."""
+    query = select(CvDraftRecord).where(CvDraftRecord.job_id == job_id)
+    if engine is not None:
+        query = query.where(CvDraftRecord.engine == engine)
+    return db.scalar(query.order_by(CvDraftRecord.id.desc()).limit(1))
 
 
 def _write_files(
@@ -294,7 +308,7 @@ def create_draft(
         return to_draft(existing, job, version.id, master_hash)
 
     profile = Profile.model_validate(version.data)
-    language = detect_language(job)
+    language = cv_language(cfg, job, master)
     run = run_pipeline_v2 if cfg.pipeline == "v2" else run_pipeline
     result = run(db, client, job, profile, master, assets, base, cfg, language)
 

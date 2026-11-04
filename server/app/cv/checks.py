@@ -13,6 +13,7 @@ and a reader can least afford:
 The AI judge (plan.py) covers what words cannot (meaning, scope, finished vs in progress).
 """
 
+import math
 import re
 
 from app.cv.latex import normalize_text
@@ -281,3 +282,63 @@ def scope_problems(text: str, evidence: list[str]) -> list[str]:
         if hit and not any(_word_start(src, s) for s in family):
             problems.append(f"Claims a scope the cited facts do not state ('{hit}').")
     return problems
+
+
+# -- a rewrite must not be WORSE than its fact (it can be true and still be a regression) -------
+def lost_figure_problems(text: str, fact_text: str) -> list[str]:
+    """Figures the fact states that `text` no longer shows. A figure is the strongest proof a bullet
+    has: "86,7 %" must not become "a high score"."""
+    lost = numbers(fact_text) - numbers(text)
+    return [f"Loses the figure(s) the fact states: {', '.join(sorted(lost))}."] if lost else []
+
+
+def dropped_keyword_problems(text: str, keep: list[str]) -> list[str]:
+    """Posting keywords the plan said THIS fact carries (and the fact shows) that `text` dropped."""
+    gone = [k for k in dict.fromkeys(k.strip() for k in keep if k.strip()) if not mentions(k, text)]
+    return [f"Drops the posting keyword(s) the fact carries: {', '.join(gone)}."] if gone else []
+
+
+# Padding that sounds good and says nothing; allowed only if the facts use the word themselves.
+_FILLER = (
+    "successfully", "extensive", "extensively", "seamless", "seamlessly", "cutting-edge",
+    "state-of-the-art", "innovative", "impactful", "leveraging", "avec succes",
+    "de maniere efficace", "de maniere optimale", "de pointe",
+)  # fmt: skip
+
+
+def filler_problems(text: str, evidence: list[str]) -> list[str]:
+    low, src = fold(text), fold(" ".join(evidence))
+    used = [w for w in _FILLER if _word_start(low, w) and not _word_start(src, w)]
+    return [f"Uses filler the facts do not support ('{used[0]}')."] if used else []
+
+
+# -- keep what makes the bullet specific, and never claim what the profile cannot back -------------
+def lost_names_problems(text: str, fact_text: str, keep_share: float = 0.7) -> list[str]:
+    """Tools, products and organisations the fact names that `text` dropped. A rewrite may leave
+    out a minor one, not most of them: "(Jira et Microsoft Teams)" is what makes the bullet
+    concrete. At least `keep_share` of the fact's names must survive (aliases count)."""
+    names = list(dict.fromkeys(n for n in named_terms(fact_text) if len(n) >= 2))
+    if not names:
+        return []
+    folded = fold(text)
+
+    def kept(name: str) -> bool:
+        f = fold(name)
+        return (
+            contains_term(folded, f)
+            or contains_term(folded, f.rstrip("s"))
+            or any(contains_term(folded, v) for v in _VARIANTS.get(canon(name), ()))
+        )
+
+    gone = [n for n in names if not kept(n)]
+    allowed = len(names) - math.ceil(keep_share * len(names))
+    if len(gone) > allowed:
+        return [f"Drops the specifics the fact names: {', '.join(gone)}."]
+    return []
+
+
+def unbacked_problems(text: str, groups: list[list[str]]) -> list[str]:
+    """Asks of the posting that NO fact of the profile shows (each group = the spellings of one
+    ask) must not appear in the text: they would be a claim without a source."""
+    said = [g[0] for g in groups if g and any(mentions(t, text) for t in g)]
+    return [f"Claims what the profile cannot back: {', '.join(said)}."] if said else []

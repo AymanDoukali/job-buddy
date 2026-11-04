@@ -10,13 +10,17 @@
 Nothing here touches your data: the database is opened READ-ONLY, the AI caches live in a scratch
 SQLite file in the output folder (default data/cv_eval/), and no draft or PDF is stored in the app.
 Only `run` and `judge` call the AI. Run `--pipeline` more than once to compare several pipelines on
-the same postings (default: all that exist).
+the same postings (default: legacy and v2). The new engine is `tailor` (its configured level) or
+`tailor:strict|balanced|bold|stretch`, e.g.:
+
+    uv run python -m app.cv_eval run --pipeline v2 --pipeline tailor:balanced --pipeline tailor:bold
 """
 
 import argparse
 import json
 import sqlite3
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -24,21 +28,61 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.ai import AIError, build_client
-from app.config import REPO_DIR, load_cv_config, settings
+from app.config import REPO_DIR, load_cv_config, load_tailor_config, settings
 from app.cv import evaluation as ev
 from app.cv.build import render_cv
-from app.cv.compiler import collect_assets
+from app.cv.compiler import collect_assets, compile_source
 from app.cv.errors import CvError
 from app.cv.pipeline import run_pipeline, run_pipeline_v2
 from app.db import Base, make_engine
 from app.matching.texts import job_text
 from app.models import Job, ProfileVersion
 from app.profile_schema import Profile
-from app.services.cv import baseline, detect_language, load_master, make_layout
+from app.services.cv import baseline, cv_language, load_master, make_layout
 from app.services.master import effective_config
+from app.tailor.engine import plain_text, tailor
+from app.tailor.render import render
 
-# name -> the function that tailors one CV. A new pipeline is registered here.
+# name -> the function that tailors one CV. The new engine ("tailor[:level]") has its own branch.
 PIPELINES = {"legacy": run_pipeline, "v2": run_pipeline_v2}
+LEVELS = ("strict", "balanced", "bold", "stretch")
+
+
+def _is_tailor(name: str) -> bool:
+    base, _, level = name.partition(":")
+    return base == "tailor" and level in ("", *LEVELS)
+
+
+def _run_tailor(name, client, job, profile, master, assets, base, cfg):
+    """The new engine on one job -> (fits, notes, diagnostics, cv text, master text, tex)."""
+    tcfg = load_tailor_config()
+    level = name.partition(":")[2] or tcfg.faithfulness
+    with tempfile.TemporaryDirectory(prefix="evaltailor") as work:
+        draft = tailor(
+            client, job, profile, master, base,
+            lambda src: compile_source(src, Path(work), assets, cfg),
+            cfg, tcfg, level, cv_language(cfg, job, master),
+        )  # fmt: skip
+    layout = make_layout(draft.build, base)
+    s = draft.stats
+    diagnostics = {  # the figures `report` averages; no quality metrics for this engine yet
+        "calls": int(s["calls"]), "prompt_tokens": int(s["tokens_in"]),
+        "completion_tokens": int(s["tokens_out"]), "cost": draft.cost or 0.0,
+        "total_ms": int(s["ms"]), "compiles": {"fit": int(s["compiles"])},
+        "audited": draft.audited,
+        "flags": sum(len(b.flags) for e in draft.entries for b in e.bullets if b.included),
+    }  # fmt: skip
+    tex = render(master, draft.entries, draft.profil, draft.skills)
+    return (
+        layout.fits,
+        draft.notes,
+        diagnostics,
+        plain_text(draft),
+        plain_text(draft, original=True),
+        tex,
+    )
+
+
 DEFAULT_OUT = REPO_DIR / "data" / "cv_eval"
 POSTING_CHARS = 3000
 
@@ -86,9 +130,10 @@ def select_jobs(src: Session, ids: list[int] | None, limit: int) -> list[Job]:
 
 def cmd_run(args) -> int:
     names = args.pipeline or list(PIPELINES)
-    unknown = [n for n in names if n not in PIPELINES]
+    unknown = [n for n in names if n not in PIPELINES and not _is_tailor(n)]
     if unknown:
-        print(f"Unknown pipeline(s) {unknown}; available: {list(PIPELINES)}", file=sys.stderr)
+        available = [*PIPELINES, "tailor", *(f"tailor:{lv}" for lv in LEVELS)]
+        print(f"Unknown pipeline(s) {unknown}; available: {available}", file=sys.stderr)
         return 2
     if not settings.db_path.is_file() and not args.db:
         print(f"No database at {settings.db_path}", file=sys.stderr)
@@ -129,39 +174,40 @@ def cmd_run(args) -> int:
                 "pipeline": name,
                 "posting": job_text(job)[:POSTING_CHARS],
             }
+            slug = name.replace(":", "-")  # a file name
             try:
-                res = PIPELINES[name](
-                    scratch, client, job, profile, master, assets, base, cfg, detect_language(job)
-                )
+                if _is_tailor(name):
+                    fits, notes, diag, cv_txt, master_txt, tex = _run_tailor(
+                        name, client, job, profile, master, assets, base, cfg
+                    )
+                else:
+                    res = PIPELINES[name](
+                        scratch, client, job, profile, master, assets, base, cfg,
+                        cv_language(cfg, job, master),
+                    )  # fmt: skip
+                    fits, notes = make_layout(res.build, base).fits, res.notes
+                    diag = res.diagnostics.model_dump(mode="json") if res.diagnostics else None
+                    cv_txt = ev.cv_text(res.entries, res.sections)
+                    master_txt = ev.master_text(res.entries, res.sections)
+                    tex = render_cv(master, res.entries, res.sections)
             except (CvError, AIError) as e:
                 run["error"] = f"{type(e).__name__}: {getattr(e, 'message', None) or e}"[:300]
                 failures += 1
                 print(f"  #{job.id} {name}: FAILED {run['error']}")
             else:
-                layout = make_layout(res.build, base)
-                run.update(
-                    fits=layout.fits,
-                    notes=res.notes,
-                    diagnostics=res.diagnostics.model_dump(mode="json")
-                    if res.diagnostics
-                    else None,
-                    cv_text=ev.cv_text(res.entries, res.sections),
-                )
+                run.update(fits=fits, notes=notes, diagnostics=diag, cv_text=cv_txt)
                 if not (args.out / "master.txt").is_file():
-                    (args.out / "master.txt").write_text(
-                        ev.master_text(res.entries, res.sections), encoding="utf-8"
-                    )
+                    (args.out / "master.txt").write_text(master_txt, encoding="utf-8")
                 folder = args.out / "runs" / str(job.id)
                 folder.mkdir(parents=True, exist_ok=True)
-                with (folder / f"{name}.tex").open("w", encoding="utf-8", newline="") as f:
-                    f.write(render_cv(master, res.entries, res.sections))
-                d = res.diagnostics
+                with (folder / f"{slug}.tex").open("w", encoding="utf-8", newline="") as f:
+                    f.write(tex)
                 print(
-                    f"  #{job.id} {name}: {'fits' if layout.fits else 'DOES NOT FIT'}, "
-                    f"{d.calls if d else '?'} calls, ${d.cost if d else 0:.3f}, "
+                    f"  #{job.id} {name}: {'fits' if fits else 'DOES NOT FIT'}, "
+                    f"{diag['calls'] if diag else '?'} calls, ${diag['cost'] if diag else 0:.3f}, "
                     f"{time.monotonic() - started:.0f} s"
                 )
-            _dump(args.out / "runs" / str(job.id) / f"{name}.json", run)
+            _dump(args.out / "runs" / str(job.id) / f"{slug}.json", run)
     print(f"Done. {failures} failure(s). Next: python -m app.cv_eval blind --out {args.out}")
     return 0
 
