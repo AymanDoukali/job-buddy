@@ -20,7 +20,7 @@ type Entry = CvDraft['entries'][number];
 type Bullet = Entry['bullets'][number];
 
 /** Hand a file the background fetched to the user: PDF in a new tab, .tex as a download. */
-function deliver(file: { base64: string; mime: string }, name: string, open: boolean) {
+export function deliver(file: { base64: string; mime: string }, name: string, open: boolean) {
   const bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], { type: file.mime }));
   if (open) {

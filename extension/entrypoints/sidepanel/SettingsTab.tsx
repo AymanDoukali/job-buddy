@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import type { ServerStatus } from '../../src/api/protocol';
+import { legacyCvItem } from '../../src/api/storage';
 import { Icon } from '../../src/ui/Icon';
-import { Button, Collapsible } from '../../src/ui/kit';
+import { Button, Collapsible, Switch } from '../../src/ui/kit';
 import { AiConnection } from './AiConnection';
 import { AutofillSettingsCard } from './AutofillSettings';
 import { SavedAnswersCard } from './SavedAnswers';
@@ -16,6 +18,12 @@ type Props = {
 };
 
 export function SettingsTab({ status, tone, text, tabId, onUnpair }: Props) {
+  const [legacyCv, setLegacyCv] = useState(false);
+  useEffect(() => {
+    legacyCvItem.getValue().then(setLegacyCv);
+    return legacyCvItem.watch((v) => setLegacyCv(!!v));
+  }, []);
+
   return (
     <div className="stack">
       <section className="card stack-sm">
@@ -54,6 +62,13 @@ export function SettingsTab({ status, tone, text, tabId, onUnpair }: Props) {
       <SavedAnswersCard />
 
       <Collapsible title={<><Icon name="wrench" size={15} /> Advanced</>} plain>
+        <label className="row">
+          <Switch checked={legacyCv} onChange={(v) => legacyCvItem.setValue(v)} label="Use legacy CV tailoring" />
+          <span className="grow">
+            Use the legacy CV tailoring
+            <span className="hint"> (the previous engine, kept for comparison)</span>
+          </span>
+        </label>
         <Debug tabId={tabId} />
       </Collapsible>
     </div>

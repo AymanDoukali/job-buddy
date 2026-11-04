@@ -11,6 +11,7 @@ import type {
   Proposal,
   ProfileResult,
   Request,
+  TailorCv,
 } from '../src/api/protocol';
 import type { components } from '../src/api/schema';
 import { normalizeProfile, withSkill } from '../src/profile/model';
@@ -138,6 +139,22 @@ async function handle(req: Request) {
     case 'cv:update': {
       const body = JSON.stringify(req.edits);
       const res = await api<CvDraft>(`/cv/${req.draftId}`, { method: 'PUT', body }, CV_EDIT_TIMEOUT_MS);
+      return res.ok ? { ok: true, draft: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'tailor:get': {
+      const res = await api<TailorCv>(`/jobs/${req.jobId}/tailor`);
+      if (res.ok) return { ok: true, draft: res.data };
+      if (res.error === 'http' && res.status === 404) return { ok: true, draft: null };
+      return { ok: false, message: formatFailure(res) };
+    }
+    case 'tailor:create': {
+      const query = `?level=${req.level}${req.force ? '&force=true' : ''}`;
+      const res = await api<TailorCv>(`/jobs/${req.jobId}/tailor${query}`, { method: 'POST' }, CV_TIMEOUT_MS);
+      return res.ok ? { ok: true, draft: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'tailor:update': {
+      const body = JSON.stringify(req.edits);
+      const res = await api<TailorCv>(`/tailor/${req.draftId}`, { method: 'PUT', body }, CV_EDIT_TIMEOUT_MS);
       return res.ok ? { ok: true, draft: res.data } : { ok: false, message: formatFailure(res) };
     }
     case 'cv:file': {

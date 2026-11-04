@@ -956,6 +956,189 @@
         }
       }
     },
+    "/jobs/{job_id}/tailor": {
+      "post": {
+        "tags": [
+          "tailor"
+        ],
+        "summary": "Tailor",
+        "description": "Tailor the master CV to this job: one writing call and one fact-checking call. Returns the\nexisting draft when the job, profile, master, prompts and level are unchanged, unless `force`.\n`level` = how far the writer may go beyond your facts (default: `tailor.faithfulness`).",
+        "operationId": "tailor_jobs__job_id__tailor_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "strict",
+                    "balanced",
+                    "bold",
+                    "stretch"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Level"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailorCv"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "tailor"
+        ],
+        "summary": "Latest Tailor",
+        "operationId": "latest_tailor_jobs__job_id__tailor_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailorCv"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tailor/{draft_id}": {
+      "put": {
+        "tags": [
+          "tailor"
+        ],
+        "summary": "Edit Tailor",
+        "description": "Include or exclude bullets, or switch a text between the rewrite and the original wording.\nRebuilds the CV and re-checks that it fits.",
+        "operationId": "edit_tailor_tailor__draft_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailorEdits"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailorCv"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/cv-master": {
       "get": {
         "tags": [
@@ -6478,6 +6661,822 @@
           "requirement_ids"
         ],
         "title": "StrategyTheme"
+      },
+      "TailorAnalysis": {
+        "properties": {
+          "company_summary": {
+            "type": "string",
+            "title": "Company Summary"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "tone": {
+            "type": "string",
+            "title": "Tone"
+          },
+          "target_title": {
+            "type": "string",
+            "title": "Target Title"
+          },
+          "themes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Themes"
+          },
+          "keywords": {
+            "items": {
+              "$ref": "#/components/schemas/TailorKeyword"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/TailorEvidence"
+            },
+            "type": "array",
+            "title": "Evidence",
+            "default": []
+          },
+          "positioning": {
+            "type": "string",
+            "title": "Positioning",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "company_summary",
+          "values",
+          "tone",
+          "target_title",
+          "themes",
+          "keywords",
+          "evidence",
+          "positioning"
+        ],
+        "title": "TailorAnalysis"
+      },
+      "TailorBullet": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Facts"
+          },
+          "source_texts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Texts"
+          },
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "original_latex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Latex"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "original"
+            ],
+            "title": "Use"
+          },
+          "included": {
+            "type": "boolean",
+            "title": "Included"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/TailorFlag"
+            },
+            "type": "array",
+            "title": "Flags",
+            "default": []
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "improved": {
+            "type": "boolean",
+            "title": "Improved",
+            "default": false
+          },
+          "audited": {
+            "type": "boolean",
+            "title": "Audited",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "facts",
+          "source_texts",
+          "original",
+          "original_latex",
+          "text",
+          "use",
+          "included",
+          "priority",
+          "flags",
+          "problems",
+          "reason",
+          "improved",
+          "audited"
+        ],
+        "title": "TailorBullet"
+      },
+      "TailorBulletEdit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "included": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included"
+          },
+          "use": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tailored",
+                  "original"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "TailorBulletEdit"
+      },
+      "TailorColumn": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "items"
+        ],
+        "title": "TailorColumn"
+      },
+      "TailorCv": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "balanced",
+              "bold",
+              "stretch"
+            ],
+            "title": "Level"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "analysis": {
+            "$ref": "#/components/schemas/TailorAnalysis"
+          },
+          "keywords": {
+            "items": {
+              "$ref": "#/components/schemas/TailorKeywordHit"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/TailorEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "profil": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TailorProfil"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TailorSkills"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/TailorSuggestion"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/CvLayout"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "audited": {
+            "type": "boolean",
+            "title": "Audited"
+          },
+          "stats": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Stats"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "profile_version": {
+            "type": "integer",
+            "title": "Profile Version"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "flag_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Flag Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "language",
+          "model",
+          "analysis",
+          "keywords",
+          "entries",
+          "profil",
+          "skills",
+          "suggestions",
+          "layout",
+          "notes",
+          "audited",
+          "stats",
+          "id",
+          "job_id",
+          "profile_version",
+          "stale",
+          "cost_usd",
+          "created_at",
+          "updated_at",
+          "flag_counts"
+        ],
+        "title": "TailorCv"
+      },
+      "TailorEdits": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/TailorEntryEdit"
+            },
+            "type": "array",
+            "title": "Entries",
+            "default": []
+          },
+          "profil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tailored",
+                  "original"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profil"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tailored",
+                  "original"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
+          }
+        },
+        "type": "object",
+        "title": "TailorEdits"
+      },
+      "TailorEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "experience",
+              "project"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "type": "string",
+            "title": "Subtitle"
+          },
+          "master_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Master Index"
+          },
+          "included": {
+            "type": "boolean",
+            "title": "Included"
+          },
+          "stack": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stack"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/TailorBullet"
+            },
+            "type": "array",
+            "title": "Bullets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ref",
+          "kind",
+          "title",
+          "subtitle",
+          "master_index",
+          "included",
+          "stack",
+          "bullets"
+        ],
+        "title": "TailorEntry"
+      },
+      "TailorEntryEdit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "included": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/TailorBulletEdit"
+            },
+            "type": "array",
+            "title": "Bullets",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "TailorEntryEdit"
+      },
+      "TailorEvidence": {
+        "properties": {
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fact Ids",
+            "default": []
+          },
+          "strength": {
+            "type": "string",
+            "enum": [
+              "demonstrated",
+              "listed",
+              "inferred",
+              "unsupported"
+            ],
+            "title": "Strength",
+            "default": "unsupported"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "emphasize",
+              "maintain",
+              "compress",
+              "omit"
+            ],
+            "title": "Action",
+            "default": "maintain"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term",
+          "fact_ids",
+          "strength",
+          "action"
+        ],
+        "title": "TailorEvidence"
+      },
+      "TailorFlag": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "emphasis",
+              "inference",
+              "addition"
+            ],
+            "title": "Kind"
+          },
+          "span": {
+            "type": "string",
+            "title": "Span"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why",
+            "default": ""
+          },
+          "declared": {
+            "type": "boolean",
+            "title": "Declared",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "span",
+          "why",
+          "declared"
+        ],
+        "title": "TailorFlag",
+        "description": "A place where the kept text goes beyond the facts, as the auditor labelled it."
+      },
+      "TailorKeyword": {
+        "properties": {
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "must": {
+            "type": "boolean",
+            "title": "Must"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term",
+          "must"
+        ],
+        "title": "TailorKeyword"
+      },
+      "TailorKeywordHit": {
+        "properties": {
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "must": {
+            "type": "boolean",
+            "title": "Must"
+          },
+          "in_master": {
+            "type": "boolean",
+            "title": "In Master"
+          },
+          "in_cv": {
+            "type": "boolean",
+            "title": "In Cv"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term",
+          "must",
+          "in_master",
+          "in_cv"
+        ],
+        "title": "TailorKeywordHit"
+      },
+      "TailorProfil": {
+        "properties": {
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "original"
+            ],
+            "title": "Use",
+            "default": "original"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/TailorFlag"
+            },
+            "type": "array",
+            "title": "Flags",
+            "default": []
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          },
+          "audited": {
+            "type": "boolean",
+            "title": "Audited",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "original",
+          "text",
+          "use",
+          "flags",
+          "problems",
+          "audited"
+        ],
+        "title": "TailorProfil"
+      },
+      "TailorSkills": {
+        "properties": {
+          "original": {
+            "items": {
+              "$ref": "#/components/schemas/TailorColumn"
+            },
+            "type": "array",
+            "title": "Original"
+          },
+          "tailored": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TailorColumn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tailored"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "tailored",
+              "original"
+            ],
+            "title": "Use",
+            "default": "original"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/TailorFlag"
+            },
+            "type": "array",
+            "title": "Flags",
+            "default": []
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          },
+          "audited": {
+            "type": "boolean",
+            "title": "Audited",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "original",
+          "tailored",
+          "use",
+          "flags",
+          "problems",
+          "audited"
+        ],
+        "title": "TailorSkills"
+      },
+      "TailorSuggestion": {
+        "properties": {
+          "suggested_claim": {
+            "type": "string",
+            "title": "Suggested Claim"
+          },
+          "related_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Fact Ids",
+            "default": []
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "requires_candidate_confirmation": {
+            "type": "boolean",
+            "title": "Requires Candidate Confirmation",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "suggested_claim",
+          "related_fact_ids",
+          "reason",
+          "requires_candidate_confirmation"
+        ],
+        "title": "TailorSuggestion",
+        "description": "Stretch level: something that would help, for the candidate to confirm. Never in the CV."
       },
       "TopItem": {
         "properties": {

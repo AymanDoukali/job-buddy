@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { JobOut } from '../../src/api/protocol';
 import { Icon } from '../../src/ui/Icon';
 import { Alert, Badge, Button, Collapsible } from '../../src/ui/kit';
@@ -7,6 +7,8 @@ import { formatSalary, postingUrl, safeHref, shortUrl } from './format';
 import { MatchPanel } from './MatchPanel';
 import { ApplyPanel } from './ApplyPanel';
 import { CvPanel } from './CvPanel';
+import { TailorPanel } from './TailorPanel';
+import { legacyCvItem } from '../../src/api/storage';
 import { cvFileName } from './cv-format';
 import { JobEditor } from './JobEditor';
 
@@ -27,6 +29,12 @@ export function JobDetail({ job, onScored }: { job: JobOut; onScored?: () => voi
   const [editing, setEditing] = useState(false);
   const [visited, setVisited] = useState<Set<Section>>(new Set(['overview']));
   const [prefix] = useState(() => `job${job.id}-${nextId++}`);
+  const [legacyCv, setLegacyCv] = useState(false);
+
+  useEffect(() => {
+    legacyCvItem.getValue().then(setLegacyCv);
+    return legacyCvItem.watch((v) => setLegacyCv(!!v));
+  }, []);
 
   const choose = (s: Section) => {
     setSection(s);
@@ -124,7 +132,11 @@ export function JobDetail({ job, onScored }: { job: JobOut; onScored?: () => voi
         )}
         {visited.has('cv') && (
           <div hidden={section !== 'cv'}>
-            <CvPanel key={job.updated_at} jobId={job.id} fileName={cvFileName(job)} />
+            {legacyCv ? (
+              <CvPanel key={job.updated_at} jobId={job.id} fileName={cvFileName(job)} />
+            ) : (
+              <TailorPanel key={job.updated_at} jobId={job.id} fileName={cvFileName(job)} />
+            )}
           </div>
         )}
         {visited.has('apply') && (

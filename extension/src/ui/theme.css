@@ -38,8 +38,13 @@
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
+/* Theme: the OS decides unless the user picked one (the switcher sets data-theme="light"|"dark" on <html>,
+   see src/ui/theme.ts). The dark tokens therefore appear twice: once for the OS, once for a forced dark. */
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #11131c;
     --surface: #1a1d2a;
     --surface-2: #232737;
@@ -69,6 +74,36 @@
     --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 14px rgb(0 0 0 / 25%);
     --shadow-lg: 0 10px 30px rgb(0 0 0 / 55%);
   }
+}
+:root[data-theme='dark'] {
+  --bg: #11131c;
+  --surface: #1a1d2a;
+  --surface-2: #232737;
+  --border: #2c3144;
+  --border-strong: #3b4160;
+  --text: #e9ebf5;
+  --muted: #a3abc2;
+
+  --accent: #9aa2ff;
+  --accent-hover: #b3b9ff;
+  --accent-soft: #272b4d;
+  --accent-text: #c3c8ff;
+  --on-accent: #ffffff;
+
+  --ok: #5fd08a;
+  --ok-soft: #173325;
+  --warn: #f0b84a;
+  --warn-soft: #3a2e14;
+  --bad: #ff8d86;
+  --bad-soft: #3d1c1e;
+
+  --v-strong: #4fc77c;
+  --v-good: #9acd4a;
+  --v-partial: #f0b84a;
+  --v-weak: #ff8d86;
+
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 14px rgb(0 0 0 / 25%);
+  --shadow-lg: 0 10px 30px rgb(0 0 0 / 55%);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -120,9 +155,11 @@ a { color: var(--accent); }
 .btn-primary { color: var(--on-accent); background: var(--accent); border-color: transparent; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 @media (prefers-color-scheme: dark) {
-  .btn-primary { background: #5b54e8; }
-  .btn-primary:hover:not(:disabled) { background: #6c66f0; }
+  :root:not([data-theme='light']) .btn-primary { background: #5b54e8; }
+  :root:not([data-theme='light']) .btn-primary:hover:not(:disabled) { background: #6c66f0; }
 }
+:root[data-theme='dark'] .btn-primary { background: #5b54e8; }
+:root[data-theme='dark'] .btn-primary:hover:not(:disabled) { background: #6c66f0; }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .btn-danger { color: var(--bad); }

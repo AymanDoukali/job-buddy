@@ -3,6 +3,7 @@ import { send, type Analysis, type ServerStatus } from '../../src/api/protocol';
 import { analysisItem } from '../../src/api/storage';
 import { Icon } from '../../src/ui/Icon';
 import { TabPanel, Tabs, type TabItem } from '../../src/ui/Tabs';
+import { ThemeSwitch } from '../../src/ui/ThemeSwitch';
 import { PairingGate } from './PairingGate';
 import { JobTab } from './JobTab';
 import { SavedJobs } from './SavedJobs';
@@ -113,6 +114,7 @@ export function App() {
             <span className="dot" />
             {short}
           </span>
+          <ThemeSwitch />
         </header>
         {paired && <Tabs items={tabs} value={tab} onChange={setTab} label="Job Buddy sections" idPrefix="main" />}
       </div>

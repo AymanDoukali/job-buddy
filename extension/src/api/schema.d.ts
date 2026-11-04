@@ -285,6 +285,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{job_id}/tailor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest Tailor */
+        get: operations["latest_tailor_jobs__job_id__tailor_get"];
+        put?: never;
+        /**
+         * Tailor
+         * @description Tailor the master CV to this job: one writing call and one fact-checking call. Returns the
+         *     existing draft when the job, profile, master, prompts and level are unchanged, unless `force`.
+         *     `level` = how far the writer may go beyond your facts (default: `tailor.faithfulness`).
+         */
+        post: operations["tailor_jobs__job_id__tailor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tailor/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit Tailor
+         * @description Include or exclude bullets, or switch a text between the rewrite and the original wording.
+         *     Rebuilds the CV and re-checks that it fits.
+         */
+        put: operations["edit_tailor_tailor__draft_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cv-master": {
         parameters: {
             query?: never;
@@ -2271,6 +2315,337 @@ export interface components {
             /** Requirement Ids */
             requirement_ids: string[];
         };
+        /** TailorAnalysis */
+        TailorAnalysis: {
+            /** Company Summary */
+            company_summary: string;
+            /** Values */
+            values: string[];
+            /** Tone */
+            tone: string;
+            /** Target Title */
+            target_title: string;
+            /** Themes */
+            themes: string[];
+            /** Keywords */
+            keywords: components["schemas"]["TailorKeyword"][];
+            /**
+             * Evidence
+             * @default []
+             */
+            evidence: components["schemas"]["TailorEvidence"][];
+            /**
+             * Positioning
+             * @default
+             */
+            positioning: string;
+        };
+        /** TailorBullet */
+        TailorBullet: {
+            /** Id */
+            id: string;
+            /** Facts */
+            facts: string[];
+            /** Source Texts */
+            source_texts: string[];
+            /** Original */
+            original: string;
+            /** Original Latex */
+            original_latex: string | null;
+            /** Text */
+            text: string;
+            /**
+             * Use
+             * @enum {string}
+             */
+            use: "tailored" | "original";
+            /** Included */
+            included: boolean;
+            /** Priority */
+            priority: number;
+            /**
+             * Flags
+             * @default []
+             */
+            flags: components["schemas"]["TailorFlag"][];
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Improved
+             * @default false
+             */
+            improved: boolean;
+            /**
+             * Audited
+             * @default false
+             */
+            audited: boolean;
+        };
+        /** TailorBulletEdit */
+        TailorBulletEdit: {
+            /** Id */
+            id: string;
+            /** Included */
+            included?: boolean | null;
+            /** Use */
+            use?: ("tailored" | "original") | null;
+        };
+        /** TailorColumn */
+        TailorColumn: {
+            /** Label */
+            label: string;
+            /** Items */
+            items: string[];
+        };
+        /** TailorCv */
+        TailorCv: {
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "strict" | "balanced" | "bold" | "stretch";
+            /** Language */
+            language: string;
+            /** Model */
+            model: string;
+            analysis: components["schemas"]["TailorAnalysis"];
+            /** Keywords */
+            keywords: components["schemas"]["TailorKeywordHit"][];
+            /** Entries */
+            entries: components["schemas"]["TailorEntry"][];
+            profil: components["schemas"]["TailorProfil"] | null;
+            skills: components["schemas"]["TailorSkills"] | null;
+            /** Suggestions */
+            suggestions: components["schemas"]["TailorSuggestion"][];
+            layout: components["schemas"]["CvLayout"];
+            /** Notes */
+            notes: string[];
+            /** Audited */
+            audited: boolean;
+            /** Stats */
+            stats: {
+                [key: string]: number;
+            };
+            /** Id */
+            id: number;
+            /** Job Id */
+            job_id: number;
+            /** Profile Version */
+            profile_version: number;
+            /** Stale */
+            stale: boolean;
+            /** Cost Usd */
+            cost_usd: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Flag Counts */
+            flag_counts: {
+                [key: string]: number;
+            };
+        };
+        /** TailorEdits */
+        TailorEdits: {
+            /**
+             * Entries
+             * @default []
+             */
+            entries: components["schemas"]["TailorEntryEdit"][];
+            /** Profil */
+            profil?: ("tailored" | "original") | null;
+            /** Skills */
+            skills?: ("tailored" | "original") | null;
+        };
+        /** TailorEntry */
+        TailorEntry: {
+            /** Id */
+            id: string;
+            /** Ref */
+            ref: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "experience" | "project";
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle: string;
+            /** Master Index */
+            master_index: number | null;
+            /** Included */
+            included: boolean;
+            /** Stack */
+            stack: string[];
+            /** Bullets */
+            bullets: components["schemas"]["TailorBullet"][];
+        };
+        /** TailorEntryEdit */
+        TailorEntryEdit: {
+            /** Id */
+            id: string;
+            /** Included */
+            included?: boolean | null;
+            /**
+             * Bullets
+             * @default []
+             */
+            bullets: components["schemas"]["TailorBulletEdit"][];
+        };
+        /** TailorEvidence */
+        TailorEvidence: {
+            /** Term */
+            term: string;
+            /**
+             * Fact Ids
+             * @default []
+             */
+            fact_ids: string[];
+            /**
+             * Strength
+             * @default unsupported
+             * @enum {string}
+             */
+            strength: "demonstrated" | "listed" | "inferred" | "unsupported";
+            /**
+             * Action
+             * @default maintain
+             * @enum {string}
+             */
+            action: "emphasize" | "maintain" | "compress" | "omit";
+        };
+        /**
+         * TailorFlag
+         * @description A place where the kept text goes beyond the facts, as the auditor labelled it.
+         */
+        TailorFlag: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "emphasis" | "inference" | "addition";
+            /** Span */
+            span: string;
+            /**
+             * Why
+             * @default
+             */
+            why: string;
+            /**
+             * Declared
+             * @default true
+             */
+            declared: boolean;
+        };
+        /** TailorKeyword */
+        TailorKeyword: {
+            /** Term */
+            term: string;
+            /** Must */
+            must: boolean;
+        };
+        /** TailorKeywordHit */
+        TailorKeywordHit: {
+            /** Term */
+            term: string;
+            /** Must */
+            must: boolean;
+            /** In Master */
+            in_master: boolean;
+            /** In Cv */
+            in_cv: boolean;
+        };
+        /** TailorProfil */
+        TailorProfil: {
+            /** Original */
+            original: string;
+            /** Text */
+            text: string | null;
+            /**
+             * Use
+             * @default original
+             * @enum {string}
+             */
+            use: "tailored" | "original";
+            /**
+             * Flags
+             * @default []
+             */
+            flags: components["schemas"]["TailorFlag"][];
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+            /**
+             * Audited
+             * @default false
+             */
+            audited: boolean;
+        };
+        /** TailorSkills */
+        TailorSkills: {
+            /** Original */
+            original: components["schemas"]["TailorColumn"][];
+            /** Tailored */
+            tailored: components["schemas"]["TailorColumn"][] | null;
+            /**
+             * Use
+             * @default original
+             * @enum {string}
+             */
+            use: "tailored" | "original";
+            /**
+             * Flags
+             * @default []
+             */
+            flags: components["schemas"]["TailorFlag"][];
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+            /**
+             * Audited
+             * @default false
+             */
+            audited: boolean;
+        };
+        /**
+         * TailorSuggestion
+         * @description Stretch level: something that would help, for the candidate to confirm. Never in the CV.
+         */
+        TailorSuggestion: {
+            /** Suggested Claim */
+            suggested_claim: string;
+            /**
+             * Related Fact Ids
+             * @default []
+             */
+            related_fact_ids: string[];
+            /** Reason */
+            reason: string;
+            /**
+             * Requires Candidate Confirmation
+             * @default true
+             */
+            requires_candidate_confirmation: boolean;
+        };
         /** TopItem */
         TopItem: {
             /** Id */
@@ -2906,6 +3281,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latest_tailor_jobs__job_id__tailor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailorCv"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tailor_jobs__job_id__tailor_post: {
+        parameters: {
+            query?: {
+                level?: ("strict" | "balanced" | "bold" | "stretch") | null;
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailorCv"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_tailor_tailor__draft_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TailorEdits"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailorCv"];
                 };
             };
             /** @description Validation Error */

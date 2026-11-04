@@ -12,6 +12,9 @@ export type MatchOut = components['schemas']['MatchOut'];
 export type MatchSummary = components['schemas']['MatchSummary'];
 export type CvDraft = components['schemas']['CvDraft'];
 export type CvEdits = components['schemas']['CvEdits'];
+export type TailorCv = components['schemas']['TailorCv'];
+export type TailorEdits = components['schemas']['TailorEdits'];
+export type Faithfulness = TailorCv['level'];
 export type MasterInfo = components['schemas']['MasterInfo'];
 
 export type FormField = components['schemas']['FormField'];
@@ -59,6 +62,9 @@ export type Request =
   | { type: 'cv:create'; jobId: number; force?: boolean }
   | { type: 'cv:update'; draftId: number; edits: CvEdits }
   | { type: 'cv:file'; draftId: number; kind: 'pdf' | 'tex' }
+  | { type: 'tailor:get'; jobId: number }
+  | { type: 'tailor:create'; jobId: number; level: Faithfulness; force?: boolean }
+  | { type: 'tailor:update'; draftId: number; edits: TailorEdits }
   | { type: 'master:get' }
   | { type: 'master:file' }
   | { type: 'master:put'; tex?: string; filename?: string; assets?: Record<string, string> }
@@ -97,6 +103,10 @@ export type ResponseMap = {
   'cv:update': { ok: true; draft: CvDraft } | { ok: false; message: string };
   /** The file as base64 (a service worker cannot make a blob URL); the panel turns it into one. */
   'cv:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };
+  /** The new engine (app/tailor). draft is null when this job has none yet. */
+  'tailor:get': { ok: true; draft: TailorCv | null } | { ok: false; message: string };
+  'tailor:create': { ok: true; draft: TailorCv } | { ok: false; message: string };
+  'tailor:update': { ok: true; draft: TailorCv } | { ok: false; message: string };
   'master:get': { ok: true; info: MasterInfo } | { ok: false; message: string };
   /** The original (master) CV as a PDF, base64. */
   'master:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };
