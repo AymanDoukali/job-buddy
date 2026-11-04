@@ -233,6 +233,18 @@ def aggregate_runs(runs: list[dict]) -> dict:
         "must_coverage_master": average(
             [m["must_in_master"] / m["must_total"] if m["must_total"] else None for m in metrics]
         ),
+        "must_backed_coverage": average(
+            [
+                m["must_backed_in_cv"] / m["must_backed"] if m.get("must_backed") else None
+                for m in metrics
+            ]
+        ),
+        "must_backed_coverage_master": average(
+            [
+                m["must_backed_in_master"] / m["must_backed"] if m.get("must_backed") else None
+                for m in metrics
+            ]
+        ),
         "asks_backed_worded": average(
             [(m["asks_worded"] / m["asks_total"]) if m["asks_total"] else None for m in metrics]
         ),
@@ -265,6 +277,8 @@ def format_aggregate(name: str, a: dict) -> list[str]:
         f"{f(a['xelatex_runs'], nd=1)} XeLaTeX runs",
         f"  keywords worded: must {f(a['must_coverage'], True)} "
         f"(master {f(a['must_coverage_master'], True)}), should {f(a['should_coverage'], True)}",
+        f"  of the must asks the profile can back: {f(a['must_backed_coverage'], True)} worded "
+        f"(master {f(a['must_backed_coverage_master'], True)})",
         f"  bullets (mean share of those shown): changed {f(a['changed'], True)}, improved "
         f"{f(a['improved'], True)}, changed only {f(a['changed_not_improved'], True)}, regressed "
         f"{f(a['regressed'], True)}; rewrites kept {f(a['rewrites_selected'], True)} of those that "

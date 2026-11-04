@@ -30,21 +30,31 @@ cv:
   timeout_seconds: 90
   max_projects: 5
 
+  # Which pipeline "Tailor" runs: v2 = ONE positioning call (reads the posting and plans the whole
+  # CV), ONE batched rewrite (all entries + Profil + Skills), checks, a judge only for the risky
+  # rewrites, then layout and review. legacy = brief, strategy, one writer per entry, editor, judge
+  # on everything. Compare them on your own jobs with: uv run python -m app.cv_eval
+  pipeline: v2
+  max_output_tokens: 8000   # cap on the answer of the two big v2 calls
+
   # The AI steps of tailoring, in pipeline order. A step without a model of its own uses
   # default_model, and without that ai.chat_model. Check them with "Test AI connection" in the
   # panel before tailoring: it makes a tiny structured call per distinct model.
-  #   brief       reads the posting (asks with quotes, duties, proof expected, tone)
-  #   strategist  decides the angle and which facts, projects and skills to put forward
-  #   writer      writes the bullets of each experience and project (one call per entry)
-  #   editor      writes the Profil summary and the Skills block
-  #   judge       checks each rewrite for faithfulness (omitting a detail is fine; adding is not)
+  # A bigger model must EARN its cost: give a step one only after cv_eval shows a quality gain.
+  #   brief       (legacy) reads the posting (asks with quotes, duties, proof expected, tone)
+  #   strategist  (legacy) decides the angle and which facts, projects and skills to put forward
+  #   positioner  (v2) reads the posting AND plans the CV; falls back to `strategist`, then default
+  #   writer      writes the bullets (v2: every entry, the Profil and the Skills in one call;
+  #               legacy: one call per entry)
+  #   editor      (legacy) writes the Profil summary and the Skills block
+  #   judge       checks rewrites for faithfulness (omitting a detail is fine; adding is not)
   #   composer    chooses bullets, wordings and projects from the measured menu so the CV fits
   #   reviewer    reads the finished CV like a recruiter and an ATS; one repair round follows
-  default_model: azure/gpt-6.1-sol@eu
-  models: {}                # e.g. {brief: azure/gpt-4o-mini} to give one step a lighter model
-  writer_parallelism: 4     # writer calls at once (one per experience or project)
+  default_model: azure/gpt-4o-mini
+  models: {}                # e.g. {positioner: azure/gpt-4o} to give one step a stronger model
+  writer_parallelism: 4     # legacy writers / one-by-one fallback: calls at once
   # temperature: 0.0        # left out = not sent (reasoning-class models only accept their default)
-  ai_timeout_seconds: 180   # per call: strong models are slower than gpt-4o-mini
+  ai_timeout_seconds: 180   # per call: the big v2 calls and strong models can be slow
   max_repair_rounds: 2      # times the composer may correct itself after a real measurement
   ai_compose: true          # false = the knapsack solver chooses alone (no composer call)
   review: true              # false = no reviewer call and no repair round

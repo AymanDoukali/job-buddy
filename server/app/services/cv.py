@@ -26,7 +26,7 @@ from app.cv.errors import CvError
 from app.cv.evidence import Evidence
 from app.cv.latex import MasterCv, parse_master
 from app.cv.metrics import compute as compute_metrics
-from app.cv.pipeline import PIPELINE, PipelineResult, run_pipeline
+from app.cv.pipeline import PipelineResult, run_pipeline, run_pipeline_v2
 from app.cv.schemas import (
     AtsReport,
     BriefOut,
@@ -281,7 +281,7 @@ def create_draft(
     baseline_ran = master_hash not in _BASELINES
     base = baseline(master, master_hash, assets, cfg)
     # A draft is only "the same" if the prompts, models and settings that made it are the same too.
-    sig = signature(cfg, client.cfg.chat_model, PIPELINE)
+    sig = signature(cfg, client.cfg.chat_model, cfg.pipeline)
 
     existing = latest_record(db, job.id)
     if (
@@ -295,7 +295,8 @@ def create_draft(
 
     profile = Profile.model_validate(version.data)
     language = detect_language(job)
-    result = run_pipeline(db, client, job, profile, master, assets, base, cfg, language)
+    run = run_pipeline_v2 if cfg.pipeline == "v2" else run_pipeline
+    result = run(db, client, job, profile, master, assets, base, cfg, language)
 
     layout = make_layout(result.build, base)
     if result.diagnostics is not None:  # the runs outside the pipeline

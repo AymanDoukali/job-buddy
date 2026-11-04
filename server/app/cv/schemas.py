@@ -167,12 +167,29 @@ class StrategyGap(Out):
     note: str
 
 
+class EntryPlanOut(Out):
+    """How the positioning plan treats one experience or project (pipeline v2)."""
+
+    ref: str
+    title: str
+    priority: int  # 5 = the entry that carries this application
+    rewrite: Literal["light", "moderate", "heavy"]
+    space: Literal["more", "same", "less"]
+    bullets_target: int
+    why: str = ""
+
+
 class StrategyOut(Out):
     angle: str
     themes: list[StrategyTheme]
     gaps: list[StrategyGap]
     summary_points: list[str]
     source: Literal["ai", "master"]  # master = the AI step failed, the master's selection was kept
+    # Pipeline v2 only (empty on older drafts).
+    target_title: str = ""
+    takeaway: str = ""  # what the recruiter should remember after a quick read
+    strengths: list[str] = []
+    entries: list[EntryPlanOut] = []
 
 
 class AtsItem(Out):
@@ -299,8 +316,15 @@ class Metrics(Out):
     should_in_master: int
     should_in_cv: int
     asks_total: int  # keyword-like asks of the posting
-    asks_backed: int  # ... that the profile demonstrates or lists
+    asks_backed: int  # ... that the profile demonstrates, lists or declares
     asks_worded: int  # ... that the CV words
+    # The asks the profile can back, among must / should: the fair coverage figure, since a posting
+    # lists many asks nobody could back ("Français courant", "Animer des workshops"...).
+    must_backed: int = 0
+    must_backed_in_cv: int = 0
+    must_backed_in_master: int = 0
+    should_backed: int = 0
+    should_backed_in_cv: int = 0
     backed_not_worded: list[str]  # provable by the profile, missing from the CV (must/should)
     bullets_shown: int
     bullets_changed: int  # materially reworded (see MATERIAL_DISTANCE)

@@ -3396,6 +3396,61 @@
         ],
         "title": "EntryEdit"
       },
+      "EntryPlanOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "rewrite": {
+            "type": "string",
+            "enum": [
+              "light",
+              "moderate",
+              "heavy"
+            ],
+            "title": "Rewrite"
+          },
+          "space": {
+            "type": "string",
+            "enum": [
+              "more",
+              "same",
+              "less"
+            ],
+            "title": "Space"
+          },
+          "bullets_target": {
+            "type": "integer",
+            "title": "Bullets Target"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "title",
+          "priority",
+          "rewrite",
+          "space",
+          "bullets_target",
+          "why"
+        ],
+        "title": "EntryPlanOut",
+        "description": "How the positioning plan treats one experience or project (pipeline v2)."
+      },
       "EntrySpace": {
         "properties": {
           "ref": {
@@ -5110,6 +5165,31 @@
             "type": "integer",
             "title": "Asks Worded"
           },
+          "must_backed": {
+            "type": "integer",
+            "title": "Must Backed",
+            "default": 0
+          },
+          "must_backed_in_cv": {
+            "type": "integer",
+            "title": "Must Backed In Cv",
+            "default": 0
+          },
+          "must_backed_in_master": {
+            "type": "integer",
+            "title": "Must Backed In Master",
+            "default": 0
+          },
+          "should_backed": {
+            "type": "integer",
+            "title": "Should Backed",
+            "default": 0
+          },
+          "should_backed_in_cv": {
+            "type": "integer",
+            "title": "Should Backed In Cv",
+            "default": 0
+          },
           "backed_not_worded": {
             "items": {
               "type": "string"
@@ -5193,6 +5273,11 @@
           "asks_total",
           "asks_backed",
           "asks_worded",
+          "must_backed",
+          "must_backed_in_cv",
+          "must_backed_in_master",
+          "should_backed",
+          "should_backed_in_cv",
           "backed_not_worded",
           "bullets_shown",
           "bullets_changed",
@@ -6331,6 +6416,32 @@
               "master"
             ],
             "title": "Source"
+          },
+          "target_title": {
+            "type": "string",
+            "title": "Target Title",
+            "default": ""
+          },
+          "takeaway": {
+            "type": "string",
+            "title": "Takeaway",
+            "default": ""
+          },
+          "strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengths",
+            "default": []
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryPlanOut"
+            },
+            "type": "array",
+            "title": "Entries",
+            "default": []
           }
         },
         "type": "object",
@@ -6339,7 +6450,11 @@
           "themes",
           "gaps",
           "summary_points",
-          "source"
+          "source",
+          "target_title",
+          "takeaway",
+          "strengths",
+          "entries"
         ],
         "title": "StrategyOut"
       },

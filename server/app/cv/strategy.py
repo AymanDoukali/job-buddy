@@ -17,7 +17,7 @@ from app.ai import EdenClient
 from app.cv.brief import JobBrief
 from app.cv.evidence import Evidence, evidence_table
 from app.cv.facts import Fact, PoolEntry
-from app.cv.schemas import StrategyGap, StrategyOut, StrategyTheme
+from app.cv.schemas import EntryPlanOut, StrategyGap, StrategyOut, StrategyTheme
 from app.matching.skills import listed_in, mentions
 
 MAX_FACTS_PER_ENTRY = 14
@@ -63,6 +63,19 @@ class RawStrategy(BaseModel):
 
 
 @dataclass
+class EntryPlan:
+    """The positioning plan for one entry (pipeline v2): how much to say and how freely."""
+
+    ref: str
+    priority: int = 3
+    rewrite: Literal["light", "moderate", "heavy"] = "moderate"
+    space: Literal["more", "same", "less"] = "same"
+    bullets_target: int = 3
+    themes: list[str] = field(default_factory=list)
+    why: str = ""
+
+
+@dataclass
 class Strategy:
     angle: str
     themes: list[StrategyTheme]
@@ -73,6 +86,13 @@ class Strategy:
     projects: list[tuple[str, list[FactPlan]]]  # ordered by relevance
     source: Literal["ai", "master"] = "ai"
     notes: list[str] = field(default_factory=list)
+    # Pipeline v2 (empty otherwise)
+    target_title: str = ""
+    takeaway: str = ""
+    strengths: list[str] = field(default_factory=list)
+    entry_plans: dict[str, EntryPlan] = field(default_factory=dict)
+    req_actions: dict[str, str] = field(default_factory=dict)  # ask id -> emphasize/maintain/...
+    titles: dict[str, str] = field(default_factory=dict)  # entry ref -> title (for the panel)
 
     def out(self) -> StrategyOut:
         return StrategyOut(
@@ -81,6 +101,21 @@ class Strategy:
             gaps=self.gaps,
             summary_points=self.summary_points,
             source=self.source,
+            target_title=self.target_title,
+            takeaway=self.takeaway,
+            strengths=self.strengths,
+            entries=[
+                EntryPlanOut(
+                    ref=p.ref,
+                    title=self.titles.get(p.ref, p.ref),
+                    priority=p.priority,
+                    rewrite=p.rewrite,
+                    space=p.space,
+                    bullets_target=p.bullets_target,
+                    why=p.why,
+                )
+                for p in self.entry_plans.values()
+            ],
         )
 
     def plan_for(self, ref: str) -> list[FactPlan]:

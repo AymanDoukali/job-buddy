@@ -22,6 +22,18 @@ from app.matching.skills import _VARIANTS, canon, listed_in, mentions
 MAX_BULLET_CHARS = 260  # about two lines of the master's layout
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+# 1 000 / 12 500 000 written with (non-breaking) spaces; "2024 150" is not one figure because the
+# first group must not follow a digit and each later group has exactly three digits.
+_THOUSANDS = re.compile(r"(?<![\d.,])(\d{1,3})((?:[   ]\d{3})+)(?!\d)")
+# "40ms", "3ème", "10k", "2Go": a figure and its unit, not a name (the figure is checked as such).
+_UNIT_TOKEN = re.compile(r"^\d+(?:[.,]\d+)?(?:[a-zA-Zµ°%éèê]{1,4})$")
+# French elision glued to a name: l'IA, d'Instructor, qu'OpenAI.
+_ELISION = re.compile(r"^(?:qu|[ldjmnstc])['’]", re.IGNORECASE)
+# Words that contain an outcome stem without being an outcome ("doublons", "saveur").
+_FALSE_FRIENDS = re.compile(
+    r"\b(?:doublons?|saveurs?|cutting[- ]edge|dimensionality reduction|réduction de dimension\w*"
+    r"|reduction de dimension\w*)\b"
+)
 _TOKEN = re.compile(r"[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9+#./'’-]*")
 _SENTENCE_END = re.compile(r"[.:;!?]\s*$")
 # Outcome words by family (French and English stems, matched at the start of a word). A bullet
@@ -57,9 +69,13 @@ def _has_family(text: str, family: tuple[str, ...]) -> str | None:
 
 
 def numbers(text: str) -> set[str]:
-    """Figures in a text, decimal comma unified with the point and trailing zeros dropped."""
+    """Figures in a text, decimal comma unified with the point and trailing zeros dropped.
+
+    "1 000" and "1000" are one figure (a space or a non-breaking space between thousands)."""
     out = set()
-    for n in _NUMBER.findall(text):
+    for n in _NUMBER.findall(
+        _THOUSANDS.sub(lambda m: m.group(1) + m.group(2).replace(" ", ""), text)
+    ):
         n = n.replace(",", ".")
         if "." in n:
             n = n.rstrip("0").rstrip(".")
@@ -76,8 +92,13 @@ def named_terms(text: str) -> list[str]:
     tokens = list(_TOKEN.finditer(text))
     for i, m in enumerate(tokens):
         tok = m.group().strip("-./'’")
-        if len(tok) < 2:
+        if len(tok) < 2 or _UNIT_TOKEN.match(tok):
             continue
+        elided = _ELISION.sub("", tok)
+        if elided != tok:  # "l'IA" names IA; "l'équipe" names nothing
+            tok = elided
+            if len(tok) < 2:
+                continue
         before = text[: m.start()]
         sentence_start = i == 0 or _SENTENCE_END.search(before) is not None
         inner_caps = any(c.isupper() for c in tok[1:])
@@ -154,7 +175,8 @@ def check_bullet(
     if unsupported:
         problems.append("Name(s) not in the cited facts: " + ", ".join(unsupported))
 
-    low, src_low = _without_names(fold(clean)), _without_names(haystack)
+    low = _FALSE_FRIENDS.sub(" ", _without_names(fold(clean)))
+    src_low = _FALSE_FRIENDS.sub(" ", _without_names(haystack))
     for family in _RESULT_FAMILIES:
         hit = _has_family(low, family)
         if hit and not _has_family(src_low, family):
@@ -196,3 +218,66 @@ def compact_problems(compact: str, *wordings: str) -> list[str]:
     if _opener(compact) not in allowed:
         return ["The one-line version must open like the bullet does, with its action noun."]
     return []
+
+
+# -- qualifiers and scope (the claims words most often change without a number or a name) --------
+# A family is satisfied by ANY of its spellings. If a cited fact carries a qualifier, the bullet
+# must carry it too; otherwise a limited claim reads as a finished or broader one.
+_QUALIFIERS = [
+    ("en cours", "in progress", "ongoing", "en développement", "en developpement", "wip"),
+    ("backtest",),
+    ("prototype", "poc", "proof of concept", "preuve de concept"),
+    ("non déployé", "non deploye", "pas déployé", "pas deploye", "not deployed", "hors production"),
+    ("expériment", "experiment"),
+    ("projet personnel", "personal project", "académique", "academique", "academic"),
+]
+
+
+def qualifier_problems(text: str, sources: list[str]) -> list[str]:
+    """Qualifiers the CITED facts carry that `text` leaves out. Context shared by a whole entry
+    (a project's description) is left to the judge: it would otherwise fail every bullet."""
+    low, src = fold(text), fold(" ".join(sources))
+    problems = []
+    for family in _QUALIFIERS:
+        in_sources = next((q for q in family if _word_start(src, q)), None)
+        if in_sources and not any(_word_start(low, q) for q in family):
+            problems.append(f"Drops the qualifier '{in_sources}' that the cited facts carry.")
+    return problems
+
+
+def _word_start(folded: str, stem: str) -> bool:
+    return re.search(rf"(?<![a-z0-9]){re.escape(fold(stem))}", folded) is not None
+
+
+# Words that claim more ownership or reach than a contributor's bullet may. Each needs a cited fact
+# (or the entry's context) with a word of the same family.
+_SCOPE = [
+    (
+        "lead",
+        "led",
+        "leading",
+        "dirig",
+        "encadr",
+        "supervis",
+        "mentor",
+        "manag",
+        "pilotage d'equipe",
+    ),
+    ("owner", "ownership", "responsable de", "porteur"),
+    ("architect",),
+    ("en production", "in production", "mise en production", "mis en production"),
+    ("grande echelle", "large-scale", "large scale", "at scale", "a l'echelle"),
+    ("bout en bout", "end-to-end", "end to end"),
+    ("entreprise", "enterprise"),
+]
+
+
+def scope_problems(text: str, evidence: list[str]) -> list[str]:
+    """Scope words in `text` that none of `evidence` (cited facts, entry context, skills) uses."""
+    low, src = fold(text), fold(" ".join(evidence))
+    problems = []
+    for family in _SCOPE:
+        hit = next((s for s in family if _word_start(low, s)), None)
+        if hit and not any(_word_start(src, s) for s in family):
+            problems.append(f"Claims a scope the cited facts do not state ('{hit}').")
+    return problems

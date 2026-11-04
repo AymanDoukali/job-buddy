@@ -61,6 +61,12 @@ def diagnostics_lines(d: dict) -> list[str]:
         f"(master {m['should_in_master']}) · asks the profile backs: {m['asks_backed']}/"
         f"{m['asks_total']}, worded: {m['asks_worded']}"
     )
+    out.append(
+        "  of the asks your profile can back: must "
+        f"{_pct(m['must_backed_in_cv'], m['must_backed'])} "
+        f"worded (master {m['must_backed_in_master']}), should "
+        f"{_pct(m['should_backed_in_cv'], m['should_backed'])}"
+    )
     if m["backed_not_worded"]:
         out.append("  provable but not worded: " + ", ".join(m["backed_not_worded"]))
     shown = m["bullets_shown"]

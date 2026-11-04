@@ -1155,6 +1155,35 @@ export interface components {
             bullets: components["schemas"]["BulletEdit"][];
         };
         /**
+         * EntryPlanOut
+         * @description How the positioning plan treats one experience or project (pipeline v2).
+         */
+        EntryPlanOut: {
+            /** Ref */
+            ref: string;
+            /** Title */
+            title: string;
+            /** Priority */
+            priority: number;
+            /**
+             * Rewrite
+             * @enum {string}
+             */
+            rewrite: "light" | "moderate" | "heavy";
+            /**
+             * Space
+             * @enum {string}
+             */
+            space: "more" | "same" | "less";
+            /** Bullets Target */
+            bullets_target: number;
+            /**
+             * Why
+             * @default
+             */
+            why: string;
+        };
+        /**
          * EntrySpace
          * @description How much of the page one entry got, next to how relevant its bullets were.
          */
@@ -1745,6 +1774,31 @@ export interface components {
             asks_backed: number;
             /** Asks Worded */
             asks_worded: number;
+            /**
+             * Must Backed
+             * @default 0
+             */
+            must_backed: number;
+            /**
+             * Must Backed In Cv
+             * @default 0
+             */
+            must_backed_in_cv: number;
+            /**
+             * Must Backed In Master
+             * @default 0
+             */
+            must_backed_in_master: number;
+            /**
+             * Should Backed
+             * @default 0
+             */
+            should_backed: number;
+            /**
+             * Should Backed In Cv
+             * @default 0
+             */
+            should_backed_in_cv: number;
             /** Backed Not Worded */
             backed_not_worded: string[];
             /** Bullets Shown */
@@ -2189,6 +2243,26 @@ export interface components {
              * @enum {string}
              */
             source: "ai" | "master";
+            /**
+             * Target Title
+             * @default
+             */
+            target_title: string;
+            /**
+             * Takeaway
+             * @default
+             */
+            takeaway: string;
+            /**
+             * Strengths
+             * @default []
+             */
+            strengths: string[];
+            /**
+             * Entries
+             * @default []
+             */
+            entries: components["schemas"]["EntryPlanOut"][];
         };
         /** StrategyTheme */
         StrategyTheme: {

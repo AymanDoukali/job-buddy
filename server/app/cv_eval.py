@@ -29,7 +29,7 @@ from app.cv import evaluation as ev
 from app.cv.build import render_cv
 from app.cv.compiler import collect_assets
 from app.cv.errors import CvError
-from app.cv.pipeline import PIPELINE, run_pipeline
+from app.cv.pipeline import run_pipeline, run_pipeline_v2
 from app.db import Base, make_engine
 from app.matching.texts import job_text
 from app.models import Job, ProfileVersion
@@ -38,7 +38,7 @@ from app.services.cv import baseline, detect_language, load_master, make_layout
 from app.services.master import effective_config
 
 # name -> the function that tailors one CV. A new pipeline is registered here.
-PIPELINES = {PIPELINE: run_pipeline}
+PIPELINES = {"legacy": run_pipeline, "v2": run_pipeline_v2}
 DEFAULT_OUT = REPO_DIR / "data" / "cv_eval"
 POSTING_CHARS = 3000
 

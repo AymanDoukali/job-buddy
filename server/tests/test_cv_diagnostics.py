@@ -27,6 +27,7 @@ from app.cv.schemas import (
 )
 from app.cv.versions import signature
 from tests.test_cv_api import JOB, cv_env, needs_tex  # noqa: F401
+from tests.test_cv_v2 import V2FakeAI
 from tests.test_matching_api import get, post, save_job
 
 
@@ -437,7 +438,7 @@ def test_aggregate_runs_averages_only_finished_runs():
             "must_total": 4, "must_in_cv": 3, "must_in_master": 2, "should_total": 2,
             "should_in_cv": 1, "asks_total": 6, "asks_worded": 4, "rewrites_offered": 5,
             "rewrites_selected": 4, "claims_rejected": {"name": 1}, "judge_rejected": 1,
-            "relevant_share": 0.5,
+            "relevant_share": 0.5, "must_backed": 2, "must_backed_in_cv": 2, "must_backed_in_master": 1,
         }  # fmt: skip
         return {
             "fits": True,
@@ -483,7 +484,9 @@ def _long(text):
 def test_the_harness_runs_blinds_and_reports_without_touching_the_database(
     cv_env, tmp_path, monkeypatch, capsys
 ):
-    client, ai = cv_env
+    client, _ = cv_env
+    ai = V2FakeAI()  # answers both pipelines, so the harness can compare them
+    client.app.state.ai = ai
     save_job(client, **{**JOB, "description_text": _long(JOB["description_text"])})
     db = settings.db_path
     monkeypatch.setattr(cv_eval, "build_client", lambda: (ai, None, None))
@@ -507,20 +510,24 @@ def test_the_harness_runs_blinds_and_reports_without_touching_the_database(
     assert len(runs) == 1 and next(out.glob("runs/*/legacy.tex")).read_text(encoding="utf-8")
     run = json.loads(runs[0].read_text(encoding="utf-8"))
     assert run["fits"] is True and run["diagnostics"]["calls"] > 0 and run["cv_text"]
+    v2 = json.loads(next(out.glob("runs/*/v2.json")).read_text(encoding="utf-8"))
+    assert v2["diagnostics"]["pipeline"] == "v2" and v2["fits"] is True
+    assert v2["diagnostics"]["calls"] < run["diagnostics"]["calls"]  # the point of v2
     assert (out / "master.txt").is_file() and (out / "cache.sqlite").is_file()
 
     assert cv_eval.main(["blind", "--out", str(out)]) == 0
     key = json.loads((out / "blind_key.json").read_text(encoding="utf-8"))
     (jid,) = key
-    assert sorted(key[jid].values()) == ["legacy", "master"]
+    assert sorted(key[jid].values()) == ["legacy", "master", "v2"]
     blind = (out / "blind.md").read_text(encoding="utf-8")
-    assert "CV A" in blind and "CV B" in blind
+    assert "CV A" in blind and "CV B" in blind and "CV C" in blind
     assert "legacy" not in blind and "master CV" in blind  # candidates never name their pipeline
 
     ratings = json.loads((out / "ratings.json").read_text(encoding="utf-8"))
     letter_of = {n: letter for letter, n in key[jid].items()}
     ratings["ratings"][jid][letter_of["legacy"]] = dict.fromkeys(ev.CRITERIA, 4)
     ratings["ratings"][jid][letter_of["master"]] = dict.fromkeys(ev.CRITERIA, 3)
+    ratings["ratings"][jid][letter_of["v2"]] = dict.fromkeys(ev.CRITERIA, 5)
     (out / "ratings.json").write_text(json.dumps(ratings), encoding="utf-8")
     assert cv_eval.main(["blind", "--out", str(out)]) == 0  # again: rated letters never change
     assert json.loads((out / "blind_key.json").read_text(encoding="utf-8")) == key
@@ -530,8 +537,10 @@ def test_the_harness_runs_blinds_and_reports_without_touching_the_database(
     capsys.readouterr()
     assert cv_eval.main(["report", "--out", str(out)]) == 0
     report = capsys.readouterr().out
-    assert "[legacy] 1 posting(s), 0 failed" in report and "legacy vs master" in report
-    assert "better on 1" in report  # rated 4 against 3
+    assert "[legacy] 1 posting(s), 0 failed" in report and "[v2] 1 posting(s), 0 failed" in report
+    assert "legacy vs master" in report and "v2 vs master" in report
+    assert "legacy vs v2: legacy better on 0, v2 better on 1" in report  # rated 4 against 5
+    assert "better on 1" in report
 
 
 def test_the_harness_refuses_an_unknown_pipeline_before_spending_anything(tmp_path, capsys):

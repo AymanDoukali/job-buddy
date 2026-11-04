@@ -39,7 +39,16 @@ class MatchConfig(BaseModel):
         return self
 
 
-CV_ROLES = ("brief", "strategist", "writer", "editor", "judge", "composer", "reviewer")
+CV_ROLES = (
+    "brief",
+    "strategist",
+    "positioner",
+    "writer",
+    "editor",
+    "judge",
+    "composer",
+    "reviewer",
+)
 
 
 class CvConfig(BaseModel):
@@ -59,13 +68,21 @@ class CvConfig(BaseModel):
     # `default_model`, and without that `ai.chat_model`. Roles, in pipeline order:
     #   brief       reads the posting (requirements with quotes, duties, proof expected, tone)
     #   strategist  decides the angle and which facts, projects and skills to put forward
-    #   writer      writes the bullets of one experience or project (one call per entry)
-    #   editor      writes the Profil summary and the Skills block
-    #   judge       checks each rewrite for faithfulness
+    #   positioner  (pipeline v2) reads the posting AND plans the whole CV in one call; falls back
+    #               to `strategist`, then to the default
+    #   writer      writes the bullets of one experience or project (v2: all of them, the Profil
+    #               and the Skills in one call)
+    #   editor      (legacy) writes the Profil summary and the Skills block
+    #   judge       checks the rewrites for faithfulness (v2: only the risky ones)
     #   composer    chooses bullets, wordings and projects within the measured layout
     #   reviewer    reads the finished CV like a recruiter and an ATS
     default_model: str | None = None
     models: dict[str, str] = Field(default_factory=dict)
+    # Which tailoring pipeline `POST /jobs/{id}/cv` runs: "legacy" (brief, strategy, one writer
+    # per entry, editor) or "v2" (one positioning call, one batched rewrite, risk-based judge).
+    pipeline: Literal["legacy", "v2"] = "legacy"
+    # Upper bound on the answer of the big v2 calls (positioning, batched rewrite), in tokens.
+    max_output_tokens: int = Field(default=8000, ge=1000, le=32000)
     # How many writer calls run at once (one per experience or project).
     writer_parallelism: int = Field(default=4, ge=1, le=8)
     # None = not sent, so the provider's default applies (reasoning-class models reject others).
@@ -89,7 +106,10 @@ class CvConfig(BaseModel):
 
     def model_for(self, role: str) -> str | None:
         """The model of an AI step; None = the client's default chat model."""
-        return self.models.get(role) or self.default_model
+        model = self.models.get(role)
+        if model is None and role == "positioner":
+            model = self.models.get("strategist")  # the v2 call replaces brief + strategy
+        return model or self.default_model
 
     def master_path(self) -> Path:
         return self.master_tex if self.master_tex.is_absolute() else REPO_DIR / self.master_tex

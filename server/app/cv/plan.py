@@ -15,11 +15,18 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.ai import EdenClient
-from app.cv.checks import check_bullet, compact_problems, keyword_problems
+from app.cv.checks import (
+    check_bullet,
+    compact_problems,
+    keyword_problems,
+    qualifier_problems,
+    scope_problems,
+)
 from app.cv.facts import PoolEntry
 from app.cv.latex import normalize_text, unescape
 from app.cv.schemas import CvBullet, CvEntry
 from app.matching.normalize import fold
+from app.matching.skills import mentions
 
 LANGUAGES = {"fr": "French", "en": "English"}
 MAX_STACK = 7
@@ -94,7 +101,56 @@ def _stack(entry: PoolEntry, raw: list[str], notes: list[str]) -> list[str]:
     return chosen[:MAX_STACK] or (entry.stack or entry.skills[:6])
 
 
-def _bullets(entry: PoolEntry, planned: list[_PlanBullet], notes: list[str]) -> list[CvBullet]:
+def alias_groups(brief) -> list[list[str]]:
+    """The spellings of each keyword ask of the posting ("IA générative" / "Generative AI"). When
+    a cited fact shows ONE spelling, the others are not new names: the posting says they match."""
+    return [
+        brief.terms_of(r)
+        for r in brief.requirements
+        if r.kind in ("skill", "domain") and r.variants
+    ]
+
+
+def alias_extras(aliases: list[list[str]] | None, texts: list[str]) -> list[str]:
+    """Every spelling of each keyword ask that `texts` show in at least one of its spellings."""
+    joined = " ".join(texts)
+    return [v for g in (aliases or []) if any(mentions(t, joined) for t in g) for v in g]
+
+
+def check_text(
+    text: str,
+    facts,
+    context: list[str],
+    terms: list[str],
+    keywords: list[str],
+    *,
+    strict: bool = False,
+    aliases: list[list[str]] | None = None,
+    max_chars: int | None = None,
+) -> list[str]:
+    """Every deterministic check of one wording against the facts it cites. `strict` adds the
+    qualifier and scope checks (pipeline v2)."""
+    evidence = [f.text for f in facts] + context + [f.text for f in facts if f.latex is not None]
+    known = [*terms, *alias_extras(aliases, evidence)]
+    kwargs = {} if max_chars is None else {"max_chars": max_chars}
+    problems = [
+        *check_bullet(text, evidence, known, **kwargs),
+        *keyword_problems(text, keywords, evidence, known),
+    ]
+    if strict:
+        problems += qualifier_problems(text, [f.text for f in facts])
+        problems += scope_problems(text, [*evidence, *known])
+    return problems
+
+
+def _bullets(
+    entry: PoolEntry,
+    planned: list[_PlanBullet],
+    notes: list[str],
+    *,
+    strict: bool = False,
+    aliases: list[list[str]] | None = None,
+) -> list[CvBullet]:
     context = [f.text for f in entry.facts if f.kind == "context"]
     out: list[CvBullet] = []
     cited: set[str] = set()
@@ -113,17 +169,13 @@ def _bullets(entry: PoolEntry, planned: list[_PlanBullet], notes: list[str]) -> 
         if primary.latex is not None:
             original = normalize_text(unescape(primary.latex))
         unchanged = _same_text(tailored, original) and len(facts) == 1
-        evidence = (
-            [f.text for f in facts] + context + [f.text for f in facts if f.latex is not None]
-        )
         terms = entry.skills + entry.stack
         problems = (
             []
             if unchanged
-            else [
-                *check_bullet(tailored, evidence, terms),
-                *keyword_problems(tailored, pb.keywords_used, evidence, terms),
-            ]
+            else check_text(
+                tailored, facts, context, terms, pb.keywords_used, strict=strict, aliases=aliases
+            )
         )
         short = normalize_text(pb.short)
         # A "short" version is only worth offering when it really is shorter than both wordings.
@@ -133,8 +185,9 @@ def _bullets(entry: PoolEntry, planned: list[_PlanBullet], notes: list[str]) -> 
             short = ""
         short_problems = (
             [
-                *check_bullet(short, evidence, terms),
-                *keyword_problems(short, pb.keywords_used, evidence, terms),
+                *check_text(
+                    short, facts, context, terms, pb.keywords_used, strict=strict, aliases=aliases
+                ),
                 *compact_problems(short, tailored, original),
             ]
             if short
@@ -165,7 +218,12 @@ def _bullets(entry: PoolEntry, planned: list[_PlanBullet], notes: list[str]) -> 
 
 
 def build_entries(
-    pool: list[PoolEntry], plan: _RawPlan, max_projects: int
+    pool: list[PoolEntry],
+    plan: _RawPlan,
+    max_projects: int,
+    *,
+    strict: bool = False,
+    aliases: list[list[str]] | None = None,
 ) -> tuple[list[CvEntry], list[str]]:
     """The plan as entries: all master experiences in the master's order, projects in the AI's."""
     notes: list[str] = []
@@ -175,7 +233,9 @@ def build_entries(
 
     for e in (x for x in pool if x.kind == "experience"):
         planned = exp_plans.get(e.ref)
-        bullets = _bullets(e, planned.bullets, notes) if planned else []
+        bullets = (
+            _bullets(e, planned.bullets, notes, strict=strict, aliases=aliases) if planned else []
+        )
         if not bullets:  # the AI skipped it: keep what the CV says today
             notes.append(
                 f"{e.title}: no usable bullets from the AI, the current CV wording is kept."
@@ -188,7 +248,7 @@ def build_entries(
         e = by_ref.get(p.ref)
         if e is None or e.kind != "project" or e.ref in seen or len(seen) >= max_projects:
             continue
-        bullets = _bullets(e, p.bullets, notes)
+        bullets = _bullets(e, p.bullets, notes, strict=strict, aliases=aliases)
         if not bullets:
             continue
         seen.add(e.ref)
@@ -286,6 +346,51 @@ def judge_reason(v: _Verdict | None) -> str:
     return f"The AI judge: {v.verdict.replace('_', ' ')}"
 
 
+def judge_candidates(entries: list[CvEntry], pool: list[PoolEntry]) -> list[JudgeItem]:
+    """Every checked rewrite (full and one-line) that still needs the judge's verdict."""
+    by_id = {e.id: e for e in pool}
+    items = []
+    for entry in entries:
+        src = by_id[entry.id]
+        ctx = [f.text for f in src.facts if f.kind == "context"]
+        for b in entry.bullets:
+            for key, text, verification in (
+                (b.id, b.tailored, b.verification),
+                (f"{b.id}.s", b.short, b.short_verification),
+            ):
+                if verification == "verified" and text is not None:
+                    items.append(JudgeItem(key, text, b.source_texts, ctx, src.ongoing))
+    return items
+
+
+def apply_verdicts(
+    entries: list[CvEntry],
+    verdicts: dict[str, _Verdict],
+    judged: set[str] | None = None,
+    reason: str | None = None,
+) -> None:
+    """Put back to the original wording every judged rewrite that is not faithful.
+
+    `judged` limits this to the keys that were sent to the judge (None = all of them); a rewrite
+    outside it keeps its deterministic verdict. `reason` replaces the sentence of a refusal (used
+    when the judge could not be reached: an unchecked risky rewrite is never used)."""
+    for entry in entries:
+        for b in entry.bullets:
+            if b.verification == "verified" and (judged is None or b.id in judged):
+                v = verdicts.get(b.id)
+                if v is None or v.verdict != "faithful":
+                    # No verdict counts as not verified: an unchecked rewrite is never "checked".
+                    b.verification = "rejected"
+                    b.use = "original"
+                    b.judge = (v.reason if v else "") or reason or judge_reason(v)
+                    b.problems = [reason or judge_reason(v)]
+            if b.short_verification == "verified" and (judged is None or f"{b.id}.s" in judged):
+                v = verdicts.get(f"{b.id}.s")
+                if v is None or v.verdict != "faithful":
+                    b.short_verification = "rejected"
+                    b.short_problems = [reason or judge_reason(v)]
+
+
 def judge(
     client: EdenClient,
     entries: list[CvEntry],
@@ -301,36 +406,14 @@ def judge(
     Returns the chat result, or None when there was nothing to judge. Bullets that are not
     faithful are put back to their original wording.
     """
-    by_id = {e.id: e for e in pool}
-    items = []
-    for entry in entries:
-        src = by_id[entry.id]
-        ctx = [f.text for f in src.facts if f.kind == "context"]
-        for b in entry.bullets:
-            for key, text, verification in (
-                (b.id, b.tailored, b.verification),
-                (f"{b.id}.s", b.short, b.short_verification),
-            ):
-                if verification == "verified" and text is not None:
-                    items.append(JudgeItem(key, text, b.source_texts, ctx, src.ongoing))
     verdicts, chat = judge_items(
-        client, items, model=model, temperature=temperature, timeout=timeout
+        client,
+        judge_candidates(entries, pool),
+        model=model,
+        temperature=temperature,
+        timeout=timeout,
     )
     if chat is None:
         return None
-    for entry in entries:
-        for b in entry.bullets:
-            if b.verification == "verified":
-                v = verdicts.get(b.id)
-                if v is None or v.verdict != "faithful":
-                    # No verdict counts as not verified: an unchecked rewrite is never "checked".
-                    b.verification = "rejected"
-                    b.use = "original"
-                    b.judge = (v.reason if v else "") or judge_reason(v)
-                    b.problems = [judge_reason(v)]
-            if b.short_verification == "verified":
-                v = verdicts.get(f"{b.id}.s")
-                if v is None or v.verdict != "faithful":
-                    b.short_verification = "rejected"
-                    b.short_problems = [judge_reason(v)]
+    apply_verdicts(entries, verdicts)
     return chat

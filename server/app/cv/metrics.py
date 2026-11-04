@@ -19,6 +19,7 @@ from app.matching.skills import mentions
 MATERIAL_DISTANCE = 0.30  # share of content words that differ (Jaccard distance)
 FIGURE_FRONT = 0.25  # a figure that moves this much closer to the start counts as improved
 RELEVANT_PRIORITY = 4
+BACKED = ("demonstrated", "listed", "declared")  # evidence levels at which the profile backs an ask
 
 _STOP = frozenset(
     """a au aux avec ce ces dans de des du elle en et il ils je la le les leur lui ma mais me
@@ -167,7 +168,13 @@ def compute(
         )
 
     asks = list(report.items)
-    backed = [i for i in asks if i.level in ("demonstrated", "listed")]
+    backed = [i for i in asks if i.level in BACKED]
+
+    def backed_count(importance: str, attr: str | None = None) -> int:
+        return sum(
+            1 for i in backed if i.importance == importance and (attr is None or getattr(i, attr))
+        )
+
     return Metrics(
         must_total=report.must_total,
         must_in_master=report.must_in_master,
@@ -178,13 +185,12 @@ def compute(
         asks_total=len(asks),
         asks_backed=len(backed),
         asks_worded=sum(i.in_cv for i in asks),
-        backed_not_worded=[
-            i.term
-            for i in asks
-            if not i.in_cv
-            and i.importance != "nice"
-            and i.level in ("demonstrated", "listed", "declared")
-        ],
+        must_backed=backed_count("must"),
+        must_backed_in_cv=backed_count("must", "in_cv"),
+        must_backed_in_master=backed_count("must", "in_master"),
+        should_backed=backed_count("should"),
+        should_backed_in_cv=backed_count("should", "in_cv"),
+        backed_not_worded=[i.term for i in backed if not i.in_cv and i.importance != "nice"],
         bullets_shown=len(shown),
         bullets_changed=changed,
         bullets_improved=improved,

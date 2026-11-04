@@ -373,7 +373,7 @@ def test_ping_checks_each_distinct_cv_model_with_a_structured_call(client):
     assert [p["model"] for p in cv] == ["azure/strong", "azure/broken"]
     assert (
         cv[0]["ok"] is True
-        and cv[0]["role"] == "brief, strategist, writer, editor, judge, reviewer"
+        and cv[0]["role"] == "brief, strategist, positioner, writer, editor, judge, reviewer"
     )
     assert cv[0]["detail"] == "structured answer: pong"
     assert cv[1]["ok"] is False and cv[1]["role"] == "composer" and cv[1]["kind"] == "http"

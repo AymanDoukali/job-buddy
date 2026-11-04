@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from app.ai import EdenClient
 from app.ai.eden import AIError
 from app.cv.brief import JobBrief
-from app.cv.checks import check_bullet
+from app.cv.checks import check_bullet, qualifier_problems
 from app.cv.evidence import evidence_for_term
 from app.cv.facts import PoolEntry
 from app.cv.latex import MasterCv, normalize_text, unescape
@@ -186,6 +186,36 @@ def _strongest(entries: list[CvEntry], limit: int = 10) -> list[str]:
     return out
 
 
+@dataclass
+class EditContext:
+    """What turning a model's Profil / Skills proposal into checked sections needs."""
+
+    sections: Sections
+    pool_map: dict[str, str]  # the profile's skills: canonical -> spelling
+    evidenced: set[str]  # ... of those, the ones an experience or project backs
+    columns: list[SkillColumn]  # the master's own columns
+
+
+def edit_context(master: MasterCv, profile: Profile, pool: list[PoolEntry]) -> EditContext:
+    sections = original_sections(master)
+    skills = sections.skills
+    pool_map = skills_pool(profile, skills)
+    evidenced = {
+        key
+        for key, item in pool_map.items()
+        if evidence_for_term([item], pool, profile).level in ("demonstrated", "listed")
+    }
+    return EditContext(sections, pool_map, evidenced, skills.original if skills else [])
+
+
+def skills_prompt(ctx: EditContext, profile: Profile) -> tuple[str, str]:
+    """(the column list, the skills pool) as the model reads them."""
+    column_list = "\n".join(
+        f"{i + 1}. {c.label} (currently: {', '.join(c.items)})" for i, c in enumerate(ctx.columns)
+    )
+    return column_list or "(no skills block)", _pool_text(profile, ctx.evidenced)
+
+
 def edit_sections(
     client: EdenClient,
     *,
@@ -203,21 +233,12 @@ def edit_sections(
     instruction: str = "",
 ) -> Edited:
     """Tailored Profil and Skills (each verified), or the master's own when the AI step fails."""
-    sections = original_sections(master)
+    ctx = edit_context(master, profile, pool)
+    sections = ctx.sections
     result = Edited(sections)
     if sections.summary is None and sections.skills is None:
         return result
-    skills = sections.skills
-    pool_map = skills_pool(profile, skills)
-    evidenced = {
-        key
-        for key, item in pool_map.items()
-        if evidence_for_term([item], pool, profile).level in ("demonstrated", "listed")
-    }
-    columns = skills.original if skills else []
-    column_list = "\n".join(
-        f"{i + 1}. {c.label} (currently: {', '.join(c.items)})" for i, c in enumerate(columns)
-    )
+    column_list, pool_text = skills_prompt(ctx, profile)
     must = [
         f"{r.term} ({r.importance})" for r in brief.requirements if r.kind in ("skill", "domain")
     ]
@@ -231,16 +252,15 @@ def edit_sections(
         f"</current_profil>\n\n<profile_summary>\n{profile.summary or '(none)'}\n"
         f"</profile_summary>\n\n<strongest_verified_bullets>\n"
         + "\n".join(_strongest(entries))
-        + f"\n</strongest_verified_bullets>\n\n<skills_pool>\n{_pool_text(profile, evidenced)}\n"
-        "</skills_pool>"
+        + f"\n</strongest_verified_bullets>\n\n<skills_pool>\n{pool_text}\n</skills_pool>"
         + (f"\n\nExtra instruction from the reviewer: {instruction}" if instruction else "")
     )
     system = _SYSTEM.format(
         language=LANGUAGES.get(language, "French"),
         summary_chars=SUMMARY_CHARS,
         short_chars=SUMMARY_SHORT_CHARS,
-        columns=len(columns),
-        column_list=column_list or "(no skills block)",
+        columns=len(ctx.columns),
+        column_list=column_list,
         max_full=MAX_ITEMS_FULL,
         max_short=MAX_ITEMS_SHORT,
     )
@@ -257,90 +277,102 @@ def edit_sections(
         return result
     result.cost = chat.cost
 
-    if skills is not None and columns:
-        dropped: list[str] = []
-        full = _clean_columns(raw.skills_full, columns, pool_map, MAX_ITEMS_FULL, dropped)
-        short = _clean_columns(raw.skills_compact, columns, pool_map, MAX_ITEMS_SHORT, dropped)
-        if full is not None and not _same_columns(full, columns):
-            skills.tailored, skills.verification = full, "verified"
-        if short is not None and not _same_columns(short, columns):
-            skills.short, skills.short_verification = short, "verified"
-        skills.dropped = list(dict.fromkeys(dropped))
-        if skills.dropped:
-            result.notes.append(
-                "Skills proposed by the AI but not in your profile, left out: "
-                + ", ".join(skills.dropped)
-                + "."
-            )
-        shown = {canon(i) for col in (skills.tailored or skills.short or []) for i in col.items}
-        original_keys = {canon(i) for col in columns for i in col.items}
-        skills.declared_only = [
-            pool_map[k] for k in pool_map if k in shown and k not in evidenced | original_keys
-        ]
-        if skills.tailored:
-            skills.use = "tailored"
-        elif skills.short:
-            skills.use = "short"
-
+    apply_columns(raw, ctx, result)
     if sections.summary is not None:
         _check_summary(
-            client,
-            result,
-            raw,
-            profile,
-            pool,
-            entries,
-            list(pool_map.values()),
-            judge_model,
-            temperature,
-            timeout,
+            client, result, raw, ctx, profile, pool, entries, judge_model, temperature, timeout
         )
     return result
 
 
-def _check_summary(
-    client: EdenClient,
-    result: Edited,
+def apply_columns(raw: _RawEdit, ctx: EditContext, result: Edited) -> None:
+    """The proposed Skills, restricted to the profile's own skills, into `result.sections`."""
+    skills = ctx.sections.skills
+    if skills is None or not ctx.columns:
+        return
+    dropped: list[str] = []
+    full = _clean_columns(raw.skills_full, ctx.columns, ctx.pool_map, MAX_ITEMS_FULL, dropped)
+    short = _clean_columns(raw.skills_compact, ctx.columns, ctx.pool_map, MAX_ITEMS_SHORT, dropped)
+    if full is not None and not _same_columns(full, ctx.columns):
+        skills.tailored, skills.verification = full, "verified"
+    if short is not None and not _same_columns(short, ctx.columns):
+        skills.short, skills.short_verification = short, "verified"
+    skills.dropped = list(dict.fromkeys(dropped))
+    if skills.dropped:
+        result.notes.append(
+            "Skills proposed by the AI but not in your profile, left out: "
+            + ", ".join(skills.dropped)
+            + "."
+        )
+    shown = {canon(i) for col in (skills.tailored or skills.short or []) for i in col.items}
+    original_keys = {canon(i) for col in ctx.columns for i in col.items}
+    backed = ctx.evidenced | original_keys
+    skills.declared_only = [ctx.pool_map[k] for k in ctx.pool_map if k in shown and k not in backed]
+    if skills.tailored:
+        skills.use = "tailored"
+    elif skills.short:
+        skills.use = "short"
+
+
+Candidate = tuple[str, str, list[str]]  # (key, text, deterministic problems)
+
+
+def summary_candidates(
     raw: _RawEdit,
+    ctx: EditContext,
     profile: Profile,
     pool: list[PoolEntry],
     entries: list[CvEntry],
-    skill_terms: list[str],
-    judge_model: str | None,
-    temperature: float | None,
-    timeout: float | None,
-) -> None:
-    """Check the proposed Profil texts (deterministic checks, then the judge) and store them."""
-    summary = result.sections.summary
-    assert summary is not None
+    *,
+    strict: bool = False,
+) -> list[Candidate]:
+    """The proposed Profil texts after the deterministic checks (nothing is judged here)."""
+    summary = ctx.sections.summary
+    if summary is None:
+        return []
     sources = _sources(profile, summary.original, pool, entries)
-    candidates: list[tuple[str, str, list[str]]] = []  # (key, text, problems)
+    terms = list(ctx.pool_map.values())
+    out: list[Candidate] = []
     for key, text, limit in (
         ("summary", raw.summary_full, SUMMARY_CHARS),
         ("summary.s", raw.summary_compact, SUMMARY_SHORT_CHARS),
     ):
         text = normalize_text(text)
         if text and fold(text) != fold(summary.original):
-            problems = check_bullet(text, sources, skill_terms, max_chars=limit + 40)
-            candidates.append((key, text, problems))
-    if not candidates:
-        return
+            problems = check_bullet(text, sources, terms, max_chars=limit + 40)
+            if strict:
+                problems += qualifier_problems(text, [profile.summary or "", summary.original])
+            out.append((key, text, problems))
+    return out
 
-    verdicts: dict[str, _Verdict] = {}
-    to_judge = [JudgeItem(k, t, sources[:12], []) for k, t, problems in candidates if not problems]
-    try:
-        verdicts, chat = judge_items(
-            client, to_judge, model=judge_model, temperature=temperature, timeout=timeout
-        )
-        if chat is not None and chat.cost is not None:
-            result.cost = (result.cost or 0.0) + chat.cost
-    except AIError as e:
-        result.notes.append(f"The Profil could not be checked by the AI judge ({e.message}).")
 
+def summary_judge_items(
+    candidates: list[Candidate],
+    ctx: EditContext,
+    profile: Profile,
+    pool: list[PoolEntry],
+    entries: list[CvEntry],
+) -> list[JudgeItem]:
+    summary = ctx.sections.summary
+    if summary is None:
+        return []
+    sources = _sources(profile, summary.original, pool, entries)
+    return [JudgeItem(k, t, sources[:12], []) for k, t, problems in candidates if not problems]
+
+
+def finish_summary(
+    result: Edited,
+    candidates: list[Candidate],
+    verdicts: dict[str, _Verdict],
+    unjudged: str | None = None,
+) -> None:
+    """Store the checked Profil texts. `unjudged` = why the judge could not be reached."""
+    summary = result.sections.summary
+    assert summary is not None
     for key, text, problems in candidates:
         verdict = verdicts.get(key)
         if not problems and (verdict is None or verdict.verdict != "faithful"):
-            problems = [judge_reason(verdict)]
+            problems = [unjudged or judge_reason(verdict)]
         status = "rejected" if problems else "verified"
         if key == "summary":
             summary.tailored, summary.verification, summary.problems = text, status, problems
@@ -354,3 +386,35 @@ def _check_summary(
         summary.use = "short"
     if any(problems for _, _, problems in candidates):
         result.notes.append("A rewrite of the Profil was refused by the checks; see its reasons.")
+
+
+def _check_summary(
+    client: EdenClient,
+    result: Edited,
+    raw: _RawEdit,
+    ctx: EditContext,
+    profile: Profile,
+    pool: list[PoolEntry],
+    entries: list[CvEntry],
+    judge_model: str | None,
+    temperature: float | None,
+    timeout: float | None,
+) -> None:
+    """Check the proposed Profil texts (deterministic checks, then the judge) and store them."""
+    candidates = summary_candidates(raw, ctx, profile, pool, entries)
+    if not candidates:
+        return
+    verdicts: dict[str, _Verdict] = {}
+    try:
+        verdicts, chat = judge_items(
+            client,
+            summary_judge_items(candidates, ctx, profile, pool, entries),
+            model=judge_model,
+            temperature=temperature,
+            timeout=timeout,
+        )
+        if chat is not None and chat.cost is not None:
+            result.cost = (result.cost or 0.0) + chat.cost
+    except AIError as e:
+        result.notes.append(f"The Profil could not be checked by the AI judge ({e.message}).")
+    finish_summary(result, candidates, verdicts)

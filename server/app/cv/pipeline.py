@@ -46,13 +46,14 @@ from app.cv.review import (
 )
 from app.cv.schemas import AtsReport, CvEntry, Diagnostics, ReviewOut, Sections
 from app.cv.strategy import Strategy, clean_strategy, make_strategy, master_strategy
+from app.cv.v2 import stages_v2
 from app.cv.write import write_all
 from app.matching.llm import extract_requirements
 from app.matching.texts import job_text
 from app.models import Job
 from app.profile_schema import Profile
 
-PIPELINE = "legacy"  # the variant recorded in diagnostics and in the draft signature
+PIPELINE = "legacy"  # the default variant; `variant` is recorded in diagnostics and the signature
 
 
 @dataclass
@@ -90,49 +91,14 @@ def _shown_count(entries: list[CvEntry]) -> tuple[int, int]:
     return sum(b.included for b in bullets), len(bullets)
 
 
-def run_pipeline(
-    db: Session,
-    client: EdenClient,
-    job: Job,
-    profile: Profile,
-    master: MasterCv,
-    assets: dict[str, Path],
-    base: Build,
-    cfg: CvConfig,
-    language: str,
-) -> PipelineResult:
-    notes: list[str] = []
-    costs: list[float | None] = []
-    roles: dict[str, str] = {}
-    ai = {"temperature": cfg.temperature, "timeout": cfg.ai_timeout_seconds}
-    rec = Recorder(PIPELINE, client.cfg.chat_model)
-    client = rec.wrap(client)  # every AI call below is logged by stage, with tokens and latency
-
-    def used(role: str) -> str | None:
-        roles[role] = cfg.model_for(role) or client.cfg.chat_model
-        return cfg.model_for(role)
-
-    # -- 0 the facts -------------------------------------------------------------------------
-    rec.mark("facts")
-    pool = build_pool(profile, master)
-    if not any(e.kind == "experience" for e in pool):
-        raise CvError(
-            "master-unreadable",
-            "None of the master CV's experiences matches your profile (compared by their dates).",
-        )
-    skipped = unmatched_master_experiences(profile, master)
-    if skipped:
-        notes.append(
-            "These master experiences match none of your profile's (compared by their dates), so "
-            "they are left exactly as they are: " + ", ".join(skipped) + "."
-        )
-    jtext = job_text(job)
+def _stages_legacy(rec, db, client, job, jtext, profile, master, pool, cfg, language, ai, used,
+                   costs, notes):  # fmt: skip
+    """Legacy stages 1-6: brief, evidence, strategy, one writer per entry, checks, editor."""
     rec.mark("requirements", cacheable=True)
     req, cost_req = extract_requirements(db, client, jtext)
     costs.append(cost_req)
     skills = [*req.required_skills, *req.nice_to_have_skills]
     sections = original_sections(master)
-    master_text: CvText = text_of_master(master, sections)
 
     # -- 1 the posting -----------------------------------------------------------------------
     rec.mark("brief", cacheable=True)
@@ -218,6 +184,84 @@ def run_pipeline(
     sections = edited.sections
     costs.append(edited.cost)
     notes += edited.notes
+    return brief, evidence, strategy, entries, sections, skills
+
+
+def run_pipeline(
+    db: Session,
+    client: EdenClient,
+    job: Job,
+    profile: Profile,
+    master: MasterCv,
+    assets: dict[str, Path],
+    base: Build,
+    cfg: CvConfig,
+    language: str,
+    variant: str = PIPELINE,
+) -> PipelineResult:
+    notes: list[str] = []
+    costs: list[float | None] = []
+    roles: dict[str, str] = {}
+    ai = {"temperature": cfg.temperature, "timeout": cfg.ai_timeout_seconds}
+    rec = Recorder(variant, client.cfg.chat_model)
+    client = rec.wrap(client)  # every AI call below is logged by stage, with tokens and latency
+
+    def used(role: str) -> str | None:
+        roles[role] = cfg.model_for(role) or client.cfg.chat_model
+        return cfg.model_for(role)
+
+    # -- 0 the facts -------------------------------------------------------------------------
+    rec.mark("facts")
+    pool = build_pool(profile, master)
+    if not any(e.kind == "experience" for e in pool):
+        raise CvError(
+            "master-unreadable",
+            "None of the master CV's experiences matches your profile (compared by their dates).",
+        )
+    skipped = unmatched_master_experiences(profile, master)
+    if skipped:
+        notes.append(
+            "These master experiences match none of your profile's (compared by their dates), so "
+            "they are left exactly as they are: " + ", ".join(skipped) + "."
+        )
+    jtext = job_text(job)
+    if variant == "v2":
+        staged = stages_v2(
+            rec,
+            db,
+            client,
+            job,
+            jtext,
+            profile,
+            master,
+            pool,
+            cfg,
+            language,
+            ai,
+            used,
+            costs,
+            notes,
+            _stages_legacy,
+        )
+    else:
+        staged = _stages_legacy(
+            rec,
+            db,
+            client,
+            job,
+            jtext,
+            profile,
+            master,
+            pool,
+            cfg,
+            language,
+            ai,
+            used,
+            costs,
+            notes,
+        )
+    brief, evidence, strategy, entries, sections, skills = staged
+    master_text: CvText = text_of_master(master, original_sections(master))
 
     # -- 7 the page --------------------------------------------------------------------------
     composer: Composer | None = None
@@ -351,3 +395,8 @@ def run_pipeline(
         fitted_by=fitted_by,
         diagnostics=rec.finish(metrics),
     )
+
+
+def run_pipeline_v2(*args, **kwargs) -> PipelineResult:
+    """The v2 variant: one positioning call, one batched rewrite, risk-based verification."""
+    return run_pipeline(*args, variant="v2", **kwargs)

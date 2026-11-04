@@ -200,6 +200,7 @@ class EdenClient:
         retries: int = 2,
         temperature: float | None = 0.0,
         timeout: float | None = None,
+        max_tokens: int | None = None,
     ) -> tuple[T, ChatResult]:
         """Structured output validated against `schema`; Instructor re-asks up to `retries` times.
 
@@ -214,6 +215,8 @@ class EdenClient:
             options["temperature"] = temperature
         if timeout is not None:
             options["timeout"] = timeout
+        if max_tokens is not None:
+            options["max_tokens"] = max_tokens  # a bound on the answer: a runaway reply costs money
         started = time.monotonic()
         try:
             parsed, completion = self._structured.chat.completions.create_with_completion(
