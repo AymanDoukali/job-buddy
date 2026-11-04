@@ -69,18 +69,32 @@ const frames = (fields: ScannedField[]): FrameScan[] => [
 const rows = (fields: ScannedField[], proposals: Proposal[]) => rowsOf(frames(fields), proposals);
 
 describe('initial edits', () => {
-  it('pre-accepts confident profile answers and nothing else', () => {
+  it('ticks every proposed answer, but not empty rows or fields that already hold a value', () => {
     const r = rows(
-      [field({ id: 'f0' }), field({ id: 'f1' }), field({ id: 'f2' }), field({ id: 'f3', has_value: true })],
+      [
+        field({ id: 'f0' }),
+        field({ id: 'f1' }),
+        field({ id: 'f2' }),
+        field({ id: 'f3', has_value: true }),
+        field({ id: 'f4' }),
+        field({ id: 'f5', kind: 'textarea' }),
+      ],
       [
         proposal({ id: '0:f0' }),
         proposal({ id: '0:f1', status: 'review' }),
         proposal({ id: '0:f2', status: 'needs_input', value: null }),
         proposal({ id: '0:f3' }),
+        proposal({ id: '0:f4', status: 'review', value: '' }),
+        proposal({ id: '0:f5', status: 'review', value: 'A short draft', source: 'AI draft', ai: 'draft' }),
       ],
     );
     const edits = initialEdits(r);
-    expect(r.map((x) => edits[x.key]!.accepted)).toEqual([true, false, false, false]);
+    expect(r.map((x) => edits[x.key]!.accepted)).toEqual([true, true, false, false, false, true]);
+  });
+
+  it('never ticks a consent box for the user', () => {
+    const r = rows([field({ id: 'f0', kind: 'checkbox' })], [proposal({ id: '0:f0', status: 'user_only', value: null, consent: true })]);
+    expect(initialEdit(r[0]!).accepted).toBe(false);
   });
 
   it('never accepts skipped, unsupported or file fields', () => {

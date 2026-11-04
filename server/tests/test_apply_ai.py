@@ -130,6 +130,19 @@ def test_a_verified_draft_is_proposed_for_review(setup):
     assert ai.calls == ["_RawDraft", "_RawVerdict"]
 
 
+def test_a_message_to_the_recruiter_can_be_drafted_on_request(setup):
+    field = {
+        "id": "0:f1",
+        "kind": "textarea",
+        "label": "Pour personnaliser votre message au recruteur cliquez ici !",
+        "fingerprint": "m1",
+    }
+    ai = FakeAI(drafts=[draft()], verdicts=[faithful()])
+    res = ask(setup, ai, field)
+    assert res.status_code == 200
+    assert (res.json()["status"], res.json()["ai"]) == ("review", "draft")
+
+
 def test_nothing_personal_reaches_the_model(setup):
     ai = FakeAI(drafts=[draft()], verdicts=[faithful()])
     ask(setup, ai, WHY)
@@ -307,7 +320,6 @@ def test_a_choice_without_evidence_is_left_to_the_user(setup, choice):
         {"id": "x", "kind": "file", "label": "Votre CV"},
         {"id": "x", "kind": "text", "label": "Prénom"},  # the profile answers it
         {"id": "x", "kind": "text", "label": "Mot de passe", "input_type": "password"},
-        {"id": "x", "kind": "textarea", "label": "Additional comments"},  # optional: not drafted
     ],
 )
 def test_questions_the_ai_may_not_answer_are_refused_without_a_call(setup, field):
@@ -351,7 +363,7 @@ def test_the_plan_marks_which_rows_the_ai_can_answer(setup):
     assert got["0:a"]["ai"] == "draft"
     assert got["0:b"]["ai"] == "choose"
     assert got["0:c"]["ai"] is None  # sensitive
-    assert got["0:d"]["ai"] is None  # optional comments are not drafted
+    assert got["0:d"]["ai"] == "draft"  # optional comments: a button, never an automatic draft
     assert got["0:e"]["ai"] is None  # answered by the profile
 
 

@@ -33,16 +33,24 @@ export function writable(row: Row): boolean {
 export const isConsent = (row: Row) => row.proposal?.consent === true;
 export const isFile = (row: Row) => row.field.kind === 'file';
 
-/** The starting point: confident answers are pre-accepted, everything else waits for the user. */
+/**
+ * The starting point: every proposed answer is ticked, so one click fills the lot (the "check this" and
+ * "AI draft" badges still tell the user what to read first). Left unticked: a field that already holds
+ * something (never overwritten unless the user says so), a CV that is out of date, and rows with nothing to
+ * write. Consent boxes are never ticked for the user.
+ */
 export function initialEdit(row: Row): Edit {
   const p = row.proposal;
-  return {
-    accepted: writable(row) && p?.status === 'ready' && !row.field.has_value,
+  const edit: Edit = {
+    accepted: false,
     value: p?.value ?? '',
     values: p?.values ?? [],
     checked: p?.checked ?? false,
     remember: false,
   };
+  const proposed = p?.status === 'ready' || (p?.status === 'review' && !isFile(row));
+  edit.accepted = proposed && writable(row) && !row.field.has_value && hasAnswer(row, { ...edit, accepted: true });
+  return edit;
 }
 
 export function initialEdits(rows: Row[]): Record<string, Edit> {

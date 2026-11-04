@@ -63,8 +63,11 @@ def _base(f: FormField, g: FieldGuess, **kw) -> Proposal:
 
 # Questions the AI may draft an answer to (free text), and the kinds of multiple-choice question it
 # may answer when the facts of the profile say so. Everything sensitive, consent, files and fields
-# the profile or the saved answers can answer is excluded.
-OPEN_KEYS = frozenset({"text.motivation", "text.about", "text.cover_letter", "text.open"})
+# the profile or the saved answers can answer is excluded. "text.additional" (a message to the
+# recruiter, "anything else?") gets the button too; the panel never drafts it by itself.
+OPEN_KEYS = frozenset(
+    {"text.motivation", "text.about", "text.cover_letter", "text.open", "text.additional"}
+)
 _OPEN_KINDS = {"textarea", "text"}
 _CHOOSE_KINDS = {"select", "radio", "combobox", "checkbox-group"}
 
