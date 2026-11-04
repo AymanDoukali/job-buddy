@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.ai import EdenClient, get_ai
-from app.config import Faithfulness
 from app.cv.errors import CvError
 from app.db import get_session
 from app.models import CvDraftRecord, Job
@@ -40,21 +39,19 @@ def _master_hash(request: Request) -> str | None:
 def tailor(
     request: Request,
     job_id: int,
-    level: Faithfulness | None = None,
     force: bool = False,
     db: Session = Depends(get_session),
     client: EdenClient = Depends(get_ai),
 ) -> TailorCv:
-    """Tailor the master CV to this job: one writing call and one fact-checking call. Returns the
-    existing draft when the job, profile, master, prompts and level are unchanged, unless `force`.
-    `level` = how far the writer may go beyond your facts (default: `tailor.faithfulness`)."""
+    """Tailor the master CV to this job in one AI call. Returns the existing draft when the job, the
+    profile, the master and the prompt are unchanged, unless `force`."""
     job = _job(db, job_id)
     version = latest_version(db)
     if version is None or is_empty(Profile.model_validate(version.data)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Your profile is empty")
     tcfg = request.app.state.tailor_config
     cfg = effective_config(request.app.state.cv_config)
-    return create_cv(db, client, job, version, cfg, tcfg, level or tcfg.faithfulness, force)
+    return create_cv(db, client, job, version, cfg, tcfg, force)
 
 
 @router.get("/jobs/{job_id}/tailor", response_model=TailorCv)

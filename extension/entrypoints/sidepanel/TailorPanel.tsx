@@ -1,26 +1,16 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { send, type Faithfulness, type TailorCv, type TailorEdits } from '../../src/api/protocol';
+import { send, type TailorCv, type TailorEdits } from '../../src/api/protocol';
 import { Icon } from '../../src/ui/Icon';
 import { Alert, Badge, Button, Collapsible, Spinner, Switch } from '../../src/ui/kit';
 import { deliver } from './CvPanel';
 import { layoutText, wordDiff } from './cv-format';
 
 type Entry = TailorCv['entries'][number];
-type Bullet = Entry['bullets'][number];
-type Flag = Bullet['flags'][number];
-type Use = Bullet['use'];
-
-const LEVELS: { id: Faithfulness; label: string; hint: string }[] = [
-  { id: 'strict', label: 'Strict', hint: 'Only what your facts literally say.' },
-  { id: 'balanced', label: 'Balanced', hint: 'Stronger wording allowed; every emphasis is flagged.' },
-  { id: 'bold', label: 'Bold', hint: 'Also natural inferences (a FastAPI service → Python), flagged.' },
-  { id: 'stretch', label: 'Stretch', hint: 'As bold, plus suggestions for you to confirm (never put on the CV).' },
-];
-const FLAG_TONE = { emphasis: 'accent', inference: 'warn', addition: 'bad' } as const;
+type Use = Entry['use'];
 
 type Pending = {
-  entries: Record<string, boolean>;
-  bullets: Record<string, { entry: string; included?: boolean; use?: Use }>;
+  entries: Record<string, { included?: boolean; use?: Use }>;
+  bullets: Record<string, { entry: string; included: boolean }>;
   profil?: Use;
   skills?: Use;
 };
@@ -29,74 +19,67 @@ const empty = (): Pending => ({ entries: {}, bullets: {} });
 function toEdits(p: Pending): TailorEdits {
   const byEntry = new Map<string, TailorEdits['entries'][number]>();
   const entry = (id: string) => byEntry.get(id) ?? byEntry.set(id, { id, bullets: [] }).get(id)!;
-  for (const [id, included] of Object.entries(p.entries)) entry(id).included = included;
-  for (const [id, b] of Object.entries(p.bullets)) entry(b.entry).bullets!.push({ id, included: b.included, use: b.use });
+  for (const [id, e] of Object.entries(p.entries)) Object.assign(entry(id), e);
+  for (const [id, b] of Object.entries(p.bullets)) entry(b.entry).bullets!.push({ id, included: b.included });
   return { entries: [...byEntry.values()], profil: p.profil ?? null, skills: p.skills ?? null };
 }
 
 const countOf = (p: Pending) =>
   Object.keys(p.entries).length + Object.keys(p.bullets).length + (p.profil ? 1 : 0) + (p.skills ? 1 : 0);
 
-/** The text with each flagged span highlighted (its kind and the auditor's reason as a tooltip). */
-function Marked({ text, flags }: { text: string; flags: Flag[] }) {
-  const spans = flags
-    .map((f) => ({ f, at: f.span ? text.indexOf(f.span) : -1 }))
-    .filter((s) => s.at >= 0)
-    .sort((a, b) => a.at - b.at);
-  const out: ReactNode[] = [];
-  let pos = 0;
-  for (const { f, at } of spans) {
-    if (at < pos) continue; // overlapping spans: keep the first
-    out.push(text.slice(pos, at));
-    out.push(
-      <mark key={at} className={`flag flag-${f.kind}`} title={`${f.kind}${f.why ? `: ${f.why}` : ''}`}>
-        {f.span}
-      </mark>,
-    );
-    pos = at + f.span.length;
+/** Everything the user should read before sending the CV: the writer's own list, and figures that are nowhere in the data. */
+function pointsToCheck(d: TailorCv): string[] {
+  const out = [...d.to_check];
+  for (const e of d.entries) {
+    for (const b of e.bullets) {
+      if (b.figures.length) out.push(`${e.title}: ${b.figures.join(', ')} is not in your data — “${b.text}”`);
+    }
   }
-  out.push(text.slice(pos));
-  return <>{out}</>;
+  if (d.profil?.figures.length) out.push(`Profil: ${d.profil.figures.join(', ')} is not in your data`);
+  if (d.skills?.outside.length) out.push(`Skills not in your profile: ${d.skills.outside.join(', ')}`);
+  return out;
 }
 
-function Flags({ flags }: { flags: Flag[] }) {
+function UseSwitch({ use, onUse }: { use: Use; onUse: (u: Use) => void }) {
   return (
-    <>
-      {flags.map((f, i) => (
-        <Badge key={i} tone={FLAG_TONE[f.kind]} title={f.why || undefined}>
-          {f.kind}
-          {f.declared ? '' : ' · found by the checker'}
-        </Badge>
-      ))}
-    </>
-  );
-}
-
-function UseSwitch({ use, onUse, canTailor }: { use: Use; onUse: (u: Use) => void; canTailor: boolean }) {
-  if (!canTailor) return null;
-  return (
-    <span className="mini-seg" role="group" aria-label="Wording">
-      {(['tailored', 'original'] as Use[]).map((u) => (
+    <span className="mini-seg" role="group" aria-label="Version">
+      {(['tailored', 'master'] as Use[]).map((u) => (
         <button key={u} type="button" aria-pressed={u === use} onClick={() => onUse(u)}>
-          {u === 'tailored' ? 'Rewrite' : 'Your wording'}
+          {u === 'tailored' ? 'Tailored' : 'Your master'}
         </button>
       ))}
     </span>
   );
 }
 
-/** Tailor the master CV to a job with the new engine: one writing call, one fact-check, flags you can review. */
+function Section(props: { title: string; icon: 'user' | 'wrench' | 'briefcase' | 'target'; sub?: string; right?: ReactNode; off?: boolean; children: ReactNode }) {
+  return (
+    <div className={`cv-entry${props.off ? ' off' : ''}`}>
+      <div className="cv-entry-head">
+        <span className="entry-icon" aria-hidden="true">
+          <Icon name={props.icon} size={14} />
+        </span>
+        <div className="grow">
+          <strong>{props.title}</strong>
+          {props.sub && <div className="hint">{props.sub}</div>}
+        </div>
+        {props.right}
+      </div>
+      {props.children}
+    </div>
+  );
+}
+
+/** Tailor the master CV to a job: one AI call writes it from all your profile data; you review and choose. */
 export function TailorPanel({ jobId, fileName }: { jobId: number; fileName: string }) {
   const [draft, setDraft] = useState<TailorCv | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [level, setLevel] = useState<Faithfulness>('balanced');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState<Pending>(empty());
 
   const show = (d: TailorCv) => {
     setDraft(d);
-    setLevel(d.level);
     setPending(empty());
   };
 
@@ -116,9 +99,9 @@ export function TailorPanel({ jobId, fileName }: { jobId: number; fileName: stri
   }, [load]);
 
   const tailor = async (force: boolean) => {
-    setBusy('Tailoring… the AI reads the posting and writes, a second call fact-checks, then LaTeX lays it out.');
+    setBusy('Tailoring… the AI writes the CV from your data, then LaTeX lays it out (under a minute).');
     setError('');
-    const res = await send({ type: 'tailor:create', jobId, level, force });
+    const res = await send({ type: 'tailor:create', jobId, force });
     if (res.ok) show(res.draft);
     else setError(res.message);
     setBusy('');
@@ -141,8 +124,8 @@ export function TailorPanel({ jobId, fileName }: { jobId: number; fileName: stri
     else setError(res.message);
   };
 
-  const setBullet = (e: Entry, b: Bullet, change: { included?: boolean; use?: Use }) =>
-    setPending((p) => ({ ...p, bullets: { ...p.bullets, [b.id]: { ...p.bullets[b.id], entry: e.id, ...change } } }));
+  const setEntry = (e: Entry, change: { included?: boolean; use?: Use }) =>
+    setPending((p) => ({ ...p, entries: { ...p.entries, [e.id]: { ...p.entries[e.id], ...change } } }));
 
   if (!loaded) {
     return (
@@ -152,22 +135,11 @@ export function TailorPanel({ jobId, fileName }: { jobId: number; fileName: stri
     );
   }
 
-  const levelPicker = (
-    <div className="stack-sm">
-      <span className="mini-seg" role="group" aria-label="Faithfulness level">
-        {LEVELS.map((l) => (
-          <button key={l.id} type="button" aria-pressed={l.id === level} onClick={() => setLevel(l.id)}>
-            {l.label}
-          </button>
-        ))}
-      </span>
-      <p className="hint">{LEVELS.find((l) => l.id === level)?.hint}</p>
-    </div>
-  );
   const changes = countOf(pending);
   const fits = draft?.layout.fits ?? false;
-  const flagged = draft ? Object.entries(draft.flag_counts).filter(([, n]) => n > 0) : [];
-  const differentLevel = !!draft && level !== draft.level;
+  const checks = draft ? pointsToCheck(draft) : [];
+  const profilUse = draft?.profil ? (pending.profil ?? draft.profil.use) : 'master';
+  const skillsUse = draft?.skills ? (pending.skills ?? draft.skills.use) : 'master';
 
   return (
     <section className="stack cv" aria-live="polite">
@@ -179,13 +151,11 @@ export function TailorPanel({ jobId, fileName }: { jobId: number; fileName: stri
             </span>
             <strong>Tailor your CV to this job</strong>
             <p className="hint">
-              Keeps your master CV&apos;s layout and page count. The AI reads the posting, then chooses, orders and rewrites
-              your experiences, projects, Profil and skills. A second call checks every rewrite against your facts; what
-              goes beyond them is flagged, and what the level does not allow goes back to your wording. Your name, email and
-              phone are never sent.
+              The AI reads the posting and all your profile data, picks what fits and rewrites your experiences, projects,
+              Profil and skills, keeping your master CV&apos;s layout and length. It lists anything it stretched for you to
+              check. Your name, email and phone are never sent.
             </p>
           </div>
-          {levelPicker}
           <Button variant="primary" block icon="sparkles" busy={!!busy} onClick={() => tailor(false)}>
             {busy ? 'Tailoring…' : 'Tailor my CV for this job'}
           </Button>
@@ -203,143 +173,117 @@ export function TailorPanel({ jobId, fileName }: { jobId: number; fileName: stri
               {w}
             </Alert>
           ))}
-          <div className="row">
-            <Badge tone="accent">Level: {draft.level}</Badge>
-            {draft.audited ? <Badge tone="ok">Fact-checked</Badge> : <Badge tone="warn">Not fact-checked</Badge>}
-            {flagged.length === 0 ? (
-              <Badge tone="ok">Nothing beyond your facts</Badge>
-            ) : (
-              flagged.map(([kind, n]) => (
-                <Badge key={kind} tone={FLAG_TONE[kind as Flag['kind']]}>
-                  {n} {kind}
-                  {n === 1 ? '' : 's'} on this CV
-                </Badge>
-              ))
-            )}
-          </div>
 
-          <Collapsible title="How the AI read the job">
-            <div className="stack-sm">
-              <p>{draft.analysis.company_summary}</p>
-              <p className="hint">
-                Target: <strong>{draft.analysis.target_title}</strong> · tone: {draft.analysis.tone}
-              </p>
-              {draft.analysis.positioning && <p className="hint">{draft.analysis.positioning}</p>}
-              {draft.analysis.themes.length > 0 && (
-                <ul className="points">
-                  {draft.analysis.themes.map((t) => (
-                    <li key={t}>{t}</li>
-                  ))}
-                </ul>
-              )}
-              <div className="row">
-                {draft.keywords.map((k) => (
-                  <Badge
-                    key={k.term}
-                    tone={k.in_cv ? 'ok' : k.must ? 'bad' : 'neutral'}
-                    title={`${k.must ? 'Must-have' : 'Nice to have'} · ${k.in_cv ? 'on this CV' : 'not on this CV'}${
-                      k.in_master ? ' · already on your master' : ''
-                    }`}
-                  >
-                    {k.in_cv ? '✓ ' : ''}
-                    {k.term}
-                    {k.in_cv && !k.in_master ? ' (new)' : ''}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          </Collapsible>
-
-          {draft.profil && (
-            <SectionCard
-              title="Profil"
-              icon="user"
-              use={pending.profil ?? draft.profil.use}
-              canTailor={!!draft.profil.text && draft.profil.problems.length === 0}
-              onUse={(u) => setPending((p) => ({ ...p, profil: u }))}
-              flags={draft.profil.flags}
-              problems={draft.profil.problems}
-              refused={draft.profil.problems.length ? draft.profil.text : null}
-            >
-              <p>
-                {(pending.profil ?? draft.profil.use) === 'tailored' && draft.profil.text ? (
-                  <Marked text={draft.profil.text} flags={draft.profil.flags} />
-                ) : (
-                  draft.profil.original
-                )}
-              </p>
-            </SectionCard>
-          )}
-
-          {draft.entries.map((e) => (
-            <div key={e.id} className={`cv-entry${(pending.entries[e.id] ?? e.included) ? '' : ' off'}`}>
-              <div className="cv-entry-head">
-                <span className="entry-icon" aria-hidden="true">
-                  <Icon name={e.kind === 'project' ? 'target' : 'briefcase'} size={14} />
-                </span>
-                <div className="grow">
-                  <strong>{e.title}</strong>
-                  {e.subtitle && <div className="hint">{e.subtitle}</div>}
-                </div>
-                {e.kind === 'project' && (
-                  <Switch
-                    checked={pending.entries[e.id] ?? e.included}
-                    onChange={(v) => setPending((p) => ({ ...p, entries: { ...p.entries, [e.id]: v } }))}
-                    label={`Include project ${e.title}`}
-                  />
-                )}
-              </div>
-              <ul className="cv-bullets">
-                {e.bullets.map((b) => (
-                  <BulletView
-                    key={b.id}
-                    bullet={b}
-                    included={pending.bullets[b.id]?.included ?? (e.included && b.included)}
-                    use={pending.bullets[b.id]?.use ?? b.use}
-                    onToggle={(v) => setBullet(e, b, { included: v })}
-                    onUse={(u) => setBullet(e, b, { use: u })}
-                  />
+          {checks.length > 0 ? (
+            <Alert tone="warn">
+              <strong>Points to check before you send it</strong>
+              <ul className="points">
+                {checks.map((c) => (
+                  <li key={c}>{c}</li>
                 ))}
               </ul>
-            </div>
-          ))}
+            </Alert>
+          ) : (
+            <Badge tone="ok">Nothing flagged: the writer reports staying within your data</Badge>
+          )}
+
+          {draft.profil && (
+            <Section title="Profil" icon="user" right={<UseSwitch use={profilUse} onUse={(u) => setPending((p) => ({ ...p, profil: u }))} />}>
+              <p>{profilUse === 'tailored' && draft.profil.text ? draft.profil.text : draft.profil.master}</p>
+              {draft.profil.text && (
+                <Collapsible title="What changed vs your master" plain>
+                  <p className="diff">
+                    {wordDiff(draft.profil.master, draft.profil.text).map((part, i) => (
+                      <span key={i} className={`diff-${part.kind}`}>
+                        {part.text}{' '}
+                      </span>
+                    ))}
+                  </p>
+                </Collapsible>
+              )}
+            </Section>
+          )}
+
+          {draft.entries.map((e) => {
+            const use = pending.entries[e.id]?.use ?? e.use;
+            const included = pending.entries[e.id]?.included ?? e.included;
+            const project = e.kind === 'project';
+            return (
+              <Section
+                key={e.id}
+                title={e.title}
+                sub={project ? e.stack.join(' · ') : e.subtitle}
+                icon={project ? 'target' : 'briefcase'}
+                off={!included}
+                right={
+                  project ? (
+                    <Switch checked={included} onChange={(v) => setEntry(e, { included: v })} label={`Include project ${e.title}`} />
+                  ) : e.bullets.length > 0 ? (
+                    <UseSwitch use={use} onUse={(u) => setEntry(e, { use: u })} />
+                  ) : null
+                }
+              >
+                {use === 'master' ? (
+                  <ul className="cv-bullets">
+                    {e.master_bullets.map((b) => (
+                      <li key={b} className="cv-bullet-item">
+                        {b}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ul className="cv-bullets">
+                    {e.bullets.map((b) => {
+                      const on = pending.bullets[b.id]?.included ?? b.included;
+                      return (
+                        <li key={b.id} className={`cv-bullet-item${on ? '' : ' off'}`}>
+                          <div className="cv-bullet">
+                            <Switch
+                              checked={on}
+                              onChange={(v) =>
+                                setPending((p) => ({ ...p, bullets: { ...p.bullets, [b.id]: { entry: e.id, included: v } } }))
+                              }
+                              label="Keep this bullet"
+                            />
+                            <span className="grow">{b.text}</span>
+                          </div>
+                          {b.figures.length > 0 && (
+                            <div className="cv-meta">
+                              <Badge tone="warn">Not in your data: {b.figures.join(', ')}</Badge>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {use === 'tailored' && e.master_bullets.length > 0 && (
+                  <Collapsible title="Your master's version" plain>
+                    <ul className="points">
+                      {e.master_bullets.map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
+                    </ul>
+                  </Collapsible>
+                )}
+              </Section>
+            );
+          })}
 
           {draft.skills && (
-            <SectionCard
+            <Section
               title="Skills"
               icon="wrench"
-              use={pending.skills ?? draft.skills.use}
-              canTailor={!!draft.skills.tailored}
-              onUse={(u) => setPending((p) => ({ ...p, skills: u }))}
-              flags={draft.skills.flags}
-              problems={draft.skills.problems}
-              refused={null}
+              right={draft.skills.tailored ? <UseSwitch use={skillsUse} onUse={(u) => setPending((p) => ({ ...p, skills: u }))} /> : null}
             >
               <ul className="points">
-                {((pending.skills ?? draft.skills.use) === 'tailored' && draft.skills.tailored
-                  ? draft.skills.tailored
-                  : draft.skills.original
-                ).map((c) => (
+                {(skillsUse === 'tailored' && draft.skills.tailored ? draft.skills.tailored : draft.skills.master).map((c) => (
                   <li key={c.label}>
                     <strong>{c.label}:</strong> {c.items.join(' · ')}
                   </li>
                 ))}
               </ul>
-            </SectionCard>
-          )}
-
-          {draft.suggestions.length > 0 && (
-            <Collapsible title={`To confirm: ${draft.suggestions.length} thing(s) that would help, if true`} defaultOpen>
-              <p className="hint">Not on the CV. If one is true, add it to your profile and tailor again.</p>
-              <ul className="points">
-                {draft.suggestions.map((s) => (
-                  <li key={s.suggested_claim}>
-                    <strong>{s.suggested_claim}</strong>
-                    <div className="hint">{s.reason}</div>
-                  </li>
-                ))}
-              </ul>
-            </Collapsible>
+            </Section>
           )}
 
           {draft.notes.length > 0 && (
@@ -370,17 +314,11 @@ export function TailorPanel({ jobId, fileName }: { jobId: number; fileName: stri
                 <Button icon="download" disabled={!!busy} onClick={() => download('tex')}>
                   .tex
                 </Button>
+                <Button iconOnly icon="refresh" label="Tailor again" busy={!!busy} onClick={() => tailor(true)} />
               </>
             )}
           </div>
           {changes > 0 && <p className="hint">Apply your changes to rebuild the CV before opening it.</p>}
-
-          <Collapsible title="Tailor again" plain>
-            {levelPicker}
-            <Button icon="refresh" busy={!!busy} onClick={() => tailor(!differentLevel)}>
-              {differentLevel ? `Tailor at level “${level}”` : 'Tailor again (new AI run)'}
-            </Button>
-          </Collapsible>
         </>
       )}
 
@@ -391,100 +329,5 @@ export function TailorPanel({ jobId, fileName }: { jobId: number; fileName: stri
       )}
       {error && <Alert tone="error">{error}</Alert>}
     </section>
-  );
-}
-
-function SectionCard(props: {
-  title: string;
-  icon: 'user' | 'wrench';
-  use: Use;
-  canTailor: boolean;
-  onUse: (u: Use) => void;
-  flags: Flag[];
-  problems: string[];
-  refused: string | null | undefined;
-  children: ReactNode;
-}) {
-  return (
-    <div className="cv-entry">
-      <div className="cv-entry-head">
-        <span className="entry-icon" aria-hidden="true">
-          <Icon name={props.icon} size={14} />
-        </span>
-        <strong className="grow">{props.title}</strong>
-        <UseSwitch use={props.use} onUse={props.onUse} canTailor={props.canTailor} />
-      </div>
-      {props.children}
-      {props.use === 'tailored' && props.flags.length > 0 && (
-        <div className="row">
-          <Flags flags={props.flags} />
-        </div>
-      )}
-      {props.problems.length > 0 && (
-        <Collapsible title={<span className="bad-text">Not kept, or left out</span>} plain>
-          <ul className="points">
-            {props.problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-          {props.refused && <div className="quote">Refused: “{props.refused}”</div>}
-        </Collapsible>
-      )}
-    </div>
-  );
-}
-
-function BulletView(props: {
-  bullet: Bullet;
-  included: boolean;
-  use: Use;
-  onToggle: (v: boolean) => void;
-  onUse: (u: Use) => void;
-}) {
-  const { bullet: b, included, use } = props;
-  const refused = b.problems.length > 0;
-  const changed = b.text !== b.original;
-  return (
-    <li className={`cv-bullet-item${included ? '' : ' off'}`}>
-      <div className="cv-bullet">
-        <Switch checked={included} onChange={props.onToggle} label="Keep this bullet" />
-        <span className="grow">{use === 'tailored' ? <Marked text={b.text} flags={b.flags} /> : b.original}</span>
-      </div>
-      <div className="cv-meta">
-        {refused ? (
-          <Badge tone="bad">Rewrite not kept · your wording</Badge>
-        ) : changed ? (
-          <Badge tone="ok">{b.audited ? 'Rewritten · checked' : 'Rewritten · not checked'}</Badge>
-        ) : (
-          <Badge>Your wording</Badge>
-        )}
-        {use === 'tailored' && <Flags flags={b.flags} />}
-        <UseSwitch use={use} onUse={props.onUse} canTailor={!refused && changed} />
-        <span className="hint">priority {b.priority}</span>
-      </div>
-      {refused && (
-        <Collapsible title={<span className="bad-text">Why the rewrite was not kept</span>} plain>
-          <ul className="points">
-            {b.problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-          <div className="quote">Refused: “{b.text}”</div>
-        </Collapsible>
-      )}
-      {!refused && changed && (
-        <Collapsible title="What changed" plain>
-          <p className="diff">
-            {wordDiff(b.original, b.text).map((part, i) => (
-              <span key={i} className={`diff-${part.kind}`}>
-                {part.text}{' '}
-              </span>
-            ))}
-          </p>
-          {b.reason && <div className="hint">Why: {b.reason}</div>}
-          <div className="hint">From: {b.source_texts.join(' / ')}</div>
-        </Collapsible>
-      )}
-    </li>
   );
 }

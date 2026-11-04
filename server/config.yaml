@@ -65,22 +65,13 @@ cv:
   judge_all: true           # v2: the judge reads every changed rewrite (cheap), not only risky ones
 
 tailor:
-  # The new CV tailoring (app/tailor): ONE writing call, ONE fact-checking call, the master's layout
-  # untouched. The master, LaTeX and the project limit still come from `cv:` above. The prompts are
-  # plain text you can edit: server/app/tailor/prompts/ (write.md, levels.md, audit.md).
-  #
-  # How far the writer may go beyond your profile's facts (levels.md):
-  #   strict    only what the facts literally say
-  #   balanced  stronger framing allowed, each case flagged as "emphasis"      (default)
-  #   bold      + natural inferences (a FastAPI service implies Python), flagged "inference"
-  #   stretch   same CV as bold; extra claims that would help come back as suggestions to confirm
-  # An addition never reaches the CV at any level. The panel can ask for another level per CV.
-  faithfulness: balanced
-  # Models; empty = ai.chat_model. A bigger one must EARN its cost: python -m app.cv_eval
-  # model: azure/gpt-4o-mini
-  # audit_model: azure/gpt-4o-mini
-  audit: true               # false = no fact-checking call; the writer's own claims decide
-  # temperature: 0.0        # left out = not sent (reasoning-class models only accept their default)
+  # The new CV tailoring (app/tailor): ONE AI call writes the CV from all your profile data, using
+  # your master CV as the reference for structure, length and tone; the layout stays the master's.
+  # The prompt is a plain file you can tune (read on every run, no restart needed):
+  #   server/app/tailor/prompts/tailor.md
+  # The master, LaTeX and the project limit still come from `cv:` above.
+  # model: azure/gpt-4o-mini   # empty = ai.chat_model
+  # temperature: 0.3          # left out = not sent (reasoning-class models only accept their default)
   max_output_tokens: 8000
   timeout_seconds: 180
 

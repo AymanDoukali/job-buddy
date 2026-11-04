@@ -224,20 +224,12 @@ def load_cv_config(path: Path | None = None) -> CvConfig:
     return CvConfig.model_validate(raw.get("cv") or {})
 
 
-Faithfulness = Literal["strict", "balanced", "bold", "stretch"]
-
-
 class TailorConfig(BaseModel):
     """The new CV tailoring (config.yaml, section `tailor`). The master, LaTeX and project limit
-    still come from `cv`."""
+    still come from `cv`. The prompt is app/tailor/prompts/tailor.md."""
 
-    # How far the writer may go beyond the profile's facts (see app/tailor/prompts/levels.md).
-    faithfulness: Faithfulness = "balanced"
-    # Models; None = `ai.chat_model`. A bigger model must EARN its cost (python -m app.cv_eval).
+    # None = `ai.chat_model`. A bigger model must EARN its cost (python -m app.cv_eval).
     model: str | None = None
-    audit_model: str | None = None
-    # Off = no fact-checking call: the writer's own claims decide what is kept.
-    audit: bool = True
     temperature: float | None = Field(default=None, ge=0, le=2)  # None = not sent
     max_output_tokens: int = Field(default=8000, ge=1000, le=32000)
     timeout_seconds: float = Field(default=180, ge=10, le=900)

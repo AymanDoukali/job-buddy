@@ -1,6 +1,6 @@
 """Tailored entries -> the master's LaTeX. Only the experiences, projects, Profil and Skills are
-replaced, each as a span of the master's own source; the rest is byte-identical, and an entry whose
-bullets are all the master's own is copied from the master untouched."""
+replaced, each as a span of the master's own source; everything else stays byte-identical, and an
+experience set back to the master's version is copied from the master untouched."""
 
 from app.cv.latex import (
     MasterCv,
@@ -11,22 +11,15 @@ from app.cv.latex import (
     render_skillcat,
     replace_spans,
     run_span,
-    split_items,
     stack_line,
 )
-from app.tailor.schemas import TailorBullet, TailorEntry, TailorProfil, TailorSkills
-
-
-def _item(b: TailorBullet) -> str:
-    if b.use == "original":
-        return b.original_latex if b.original_latex is not None else escape(b.original)
-    return escape(b.text)
+from app.tailor.schemas import TailorEntry, TailorProfil, TailorSkills
 
 
 def _items(entry: TailorEntry | None) -> list[str]:
-    if entry is None or not entry.included:
+    if entry is None or not entry.included or entry.use == "master":
         return []
-    return [_item(b) for b in entry.bullets if b.included]
+    return [escape(b.text) for b in entry.bullets if b.included]
 
 
 def render(
@@ -42,10 +35,9 @@ def render(
     blocks = []
     for i, call in enumerate(master.experiences):
         items = _items(by_index.get(i))
-        if not items or items == split_items(call.args[4]):
-            blocks.append(src[call.start : call.end])
-        else:
-            blocks.append(render_experience(call.args[:4], items))
+        blocks.append(
+            render_experience(call.args[:4], items) if items else src[call.start : call.end]
+        )
     spans.append(run_span(src, master.experiences, blocks))
 
     blocks = []
@@ -55,11 +47,9 @@ def render(
             continue
         if e.master_index is None:
             blocks.append(render_project(escape(e.title), stack_line(e.stack), items))
-            continue
-        call = master.projects[e.master_index]
-        same = items == split_items(call.args[2])
-        blocks.append(src[call.start : call.end] if same else render_project(*call.args[:2], items))
-    if blocks and master.projects:  # nothing chosen: the master's projects stay as they are
+        else:
+            blocks.append(render_project(*master.projects[e.master_index].args[:2], items))
+    if blocks and master.projects:  # no project chosen: the master's stay as they are
         spans.append(run_span(src, master.projects, blocks))
 
     if profil and profil.use == "tailored" and profil.text and master.profile:

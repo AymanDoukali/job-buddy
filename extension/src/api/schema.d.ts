@@ -297,9 +297,8 @@ export interface paths {
         put?: never;
         /**
          * Tailor
-         * @description Tailor the master CV to this job: one writing call and one fact-checking call. Returns the
-         *     existing draft when the job, profile, master, prompts and level are unchanged, unless `force`.
-         *     `level` = how far the writer may go beyond your facts (default: `tailor.faithfulness`).
+         * @description Tailor the master CV to this job in one AI call. Returns the existing draft when the job, the
+         *     profile, the master and the prompt are unchanged, unless `force`.
          */
         post: operations["tailor_jobs__job_id__tailor_post"];
         delete?: never;
@@ -2315,88 +2314,28 @@ export interface components {
             /** Requirement Ids */
             requirement_ids: string[];
         };
-        /** TailorAnalysis */
-        TailorAnalysis: {
-            /** Company Summary */
-            company_summary: string;
-            /** Values */
-            values: string[];
-            /** Tone */
-            tone: string;
-            /** Target Title */
-            target_title: string;
-            /** Themes */
-            themes: string[];
-            /** Keywords */
-            keywords: components["schemas"]["TailorKeyword"][];
-            /**
-             * Evidence
-             * @default []
-             */
-            evidence: components["schemas"]["TailorEvidence"][];
-            /**
-             * Positioning
-             * @default
-             */
-            positioning: string;
-        };
         /** TailorBullet */
         TailorBullet: {
             /** Id */
             id: string;
-            /** Facts */
-            facts: string[];
-            /** Source Texts */
-            source_texts: string[];
-            /** Original */
-            original: string;
-            /** Original Latex */
-            original_latex: string | null;
             /** Text */
             text: string;
-            /**
-             * Use
-             * @enum {string}
-             */
-            use: "tailored" | "original";
             /** Included */
             included: boolean;
             /** Priority */
             priority: number;
             /**
-             * Flags
+             * Figures
              * @default []
              */
-            flags: components["schemas"]["TailorFlag"][];
-            /**
-             * Problems
-             * @default []
-             */
-            problems: string[];
-            /**
-             * Reason
-             * @default
-             */
-            reason: string;
-            /**
-             * Improved
-             * @default false
-             */
-            improved: boolean;
-            /**
-             * Audited
-             * @default false
-             */
-            audited: boolean;
+            figures: string[];
         };
         /** TailorBulletEdit */
         TailorBulletEdit: {
             /** Id */
             id: string;
             /** Included */
-            included?: boolean | null;
-            /** Use */
-            use?: ("tailored" | "original") | null;
+            included: boolean;
         };
         /** TailorColumn */
         TailorColumn: {
@@ -2407,29 +2346,19 @@ export interface components {
         };
         /** TailorCv */
         TailorCv: {
-            /**
-             * Level
-             * @enum {string}
-             */
-            level: "strict" | "balanced" | "bold" | "stretch";
             /** Language */
             language: string;
             /** Model */
             model: string;
-            analysis: components["schemas"]["TailorAnalysis"];
-            /** Keywords */
-            keywords: components["schemas"]["TailorKeywordHit"][];
             /** Entries */
             entries: components["schemas"]["TailorEntry"][];
             profil: components["schemas"]["TailorProfil"] | null;
             skills: components["schemas"]["TailorSkills"] | null;
-            /** Suggestions */
-            suggestions: components["schemas"]["TailorSuggestion"][];
+            /** To Check */
+            to_check: string[];
             layout: components["schemas"]["CvLayout"];
             /** Notes */
             notes: string[];
-            /** Audited */
-            audited: boolean;
             /** Stats */
             stats: {
                 [key: string]: number;
@@ -2454,10 +2383,6 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /** Flag Counts */
-            flag_counts: {
-                [key: string]: number;
-            };
         };
         /** TailorEdits */
         TailorEdits: {
@@ -2467,9 +2392,9 @@ export interface components {
              */
             entries: components["schemas"]["TailorEntryEdit"][];
             /** Profil */
-            profil?: ("tailored" | "original") | null;
+            profil?: ("tailored" | "master") | null;
             /** Skills */
-            skills?: ("tailored" | "original") | null;
+            skills?: ("tailored" | "master") | null;
         };
         /** TailorEntry */
         TailorEntry: {
@@ -2490,10 +2415,21 @@ export interface components {
             master_index: number | null;
             /** Included */
             included: boolean;
+            /**
+             * Use
+             * @default tailored
+             * @enum {string}
+             */
+            use: "tailored" | "master";
             /** Stack */
             stack: string[];
             /** Bullets */
             bullets: components["schemas"]["TailorBullet"][];
+            /**
+             * Master Bullets
+             * @default []
+             */
+            master_bullets: string[];
         };
         /** TailorEntryEdit */
         TailorEntryEdit: {
@@ -2501,150 +2437,49 @@ export interface components {
             id: string;
             /** Included */
             included?: boolean | null;
+            /** Use */
+            use?: ("tailored" | "master") | null;
             /**
              * Bullets
              * @default []
              */
             bullets: components["schemas"]["TailorBulletEdit"][];
         };
-        /** TailorEvidence */
-        TailorEvidence: {
-            /** Term */
-            term: string;
-            /**
-             * Fact Ids
-             * @default []
-             */
-            fact_ids: string[];
-            /**
-             * Strength
-             * @default unsupported
-             * @enum {string}
-             */
-            strength: "demonstrated" | "listed" | "inferred" | "unsupported";
-            /**
-             * Action
-             * @default maintain
-             * @enum {string}
-             */
-            action: "emphasize" | "maintain" | "compress" | "omit";
-        };
-        /**
-         * TailorFlag
-         * @description A place where the kept text goes beyond the facts, as the auditor labelled it.
-         */
-        TailorFlag: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "emphasis" | "inference" | "addition";
-            /** Span */
-            span: string;
-            /**
-             * Why
-             * @default
-             */
-            why: string;
-            /**
-             * Declared
-             * @default true
-             */
-            declared: boolean;
-        };
-        /** TailorKeyword */
-        TailorKeyword: {
-            /** Term */
-            term: string;
-            /** Must */
-            must: boolean;
-        };
-        /** TailorKeywordHit */
-        TailorKeywordHit: {
-            /** Term */
-            term: string;
-            /** Must */
-            must: boolean;
-            /** In Master */
-            in_master: boolean;
-            /** In Cv */
-            in_cv: boolean;
-        };
         /** TailorProfil */
         TailorProfil: {
-            /** Original */
-            original: string;
+            /** Master */
+            master: string;
             /** Text */
             text: string | null;
             /**
              * Use
-             * @default original
+             * @default tailored
              * @enum {string}
              */
-            use: "tailored" | "original";
+            use: "tailored" | "master";
             /**
-             * Flags
+             * Figures
              * @default []
              */
-            flags: components["schemas"]["TailorFlag"][];
-            /**
-             * Problems
-             * @default []
-             */
-            problems: string[];
-            /**
-             * Audited
-             * @default false
-             */
-            audited: boolean;
+            figures: string[];
         };
         /** TailorSkills */
         TailorSkills: {
-            /** Original */
-            original: components["schemas"]["TailorColumn"][];
+            /** Master */
+            master: components["schemas"]["TailorColumn"][];
             /** Tailored */
             tailored: components["schemas"]["TailorColumn"][] | null;
             /**
              * Use
-             * @default original
+             * @default tailored
              * @enum {string}
              */
-            use: "tailored" | "original";
+            use: "tailored" | "master";
             /**
-             * Flags
+             * Outside
              * @default []
              */
-            flags: components["schemas"]["TailorFlag"][];
-            /**
-             * Problems
-             * @default []
-             */
-            problems: string[];
-            /**
-             * Audited
-             * @default false
-             */
-            audited: boolean;
-        };
-        /**
-         * TailorSuggestion
-         * @description Stretch level: something that would help, for the candidate to confirm. Never in the CV.
-         */
-        TailorSuggestion: {
-            /** Suggested Claim */
-            suggested_claim: string;
-            /**
-             * Related Fact Ids
-             * @default []
-             */
-            related_fact_ids: string[];
-            /** Reason */
-            reason: string;
-            /**
-             * Requires Candidate Confirmation
-             * @default true
-             */
-            requires_candidate_confirmation: boolean;
+            outside: string[];
         };
         /** TopItem */
         TopItem: {
@@ -3328,7 +3163,6 @@ export interface operations {
     tailor_jobs__job_id__tailor_post: {
         parameters: {
             query?: {
-                level?: ("strict" | "balanced" | "bold" | "stretch") | null;
                 force?: boolean;
             };
             header?: never;

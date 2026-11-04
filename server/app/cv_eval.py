@@ -10,10 +10,9 @@
 Nothing here touches your data: the database is opened READ-ONLY, the AI caches live in a scratch
 SQLite file in the output folder (default data/cv_eval/), and no draft or PDF is stored in the app.
 Only `run` and `judge` call the AI. Run `--pipeline` more than once to compare several pipelines on
-the same postings (default: legacy and v2). The new engine is `tailor` (its configured level) or
-`tailor:strict|balanced|bold|stretch`, e.g.:
+the same postings (default: legacy and v2). The new engine is `tailor`, e.g.:
 
-    uv run python -m app.cv_eval run --pipeline v2 --pipeline tailor:balanced --pipeline tailor:bold
+    uv run python -m app.cv_eval run --pipeline v2 --pipeline tailor
 """
 
 import argparse
@@ -43,25 +42,22 @@ from app.services.master import effective_config
 from app.tailor.engine import plain_text, tailor
 from app.tailor.render import render
 
-# name -> the function that tailors one CV. The new engine ("tailor[:level]") has its own branch.
+# name -> the function that tailors one CV. The new engine ("tailor") has its own branch.
 PIPELINES = {"legacy": run_pipeline, "v2": run_pipeline_v2}
-LEVELS = ("strict", "balanced", "bold", "stretch")
 
 
 def _is_tailor(name: str) -> bool:
-    base, _, level = name.partition(":")
-    return base == "tailor" and level in ("", *LEVELS)
+    return name == "tailor"
 
 
 def _run_tailor(name, client, job, profile, master, assets, base, cfg):
     """The new engine on one job -> (fits, notes, diagnostics, cv text, master text, tex)."""
     tcfg = load_tailor_config()
-    level = name.partition(":")[2] or tcfg.faithfulness
     with tempfile.TemporaryDirectory(prefix="evaltailor") as work:
         draft = tailor(
             client, job, profile, master, base,
             lambda src: compile_source(src, Path(work), assets, cfg),
-            cfg, tcfg, level, cv_language(cfg, job, master),
+            cfg, tcfg, cv_language(cfg, job, master),
         )  # fmt: skip
     layout = make_layout(draft.build, base)
     s = draft.stats
@@ -69,8 +65,7 @@ def _run_tailor(name, client, job, profile, master, assets, base, cfg):
         "calls": int(s["calls"]), "prompt_tokens": int(s["tokens_in"]),
         "completion_tokens": int(s["tokens_out"]), "cost": draft.cost or 0.0,
         "total_ms": int(s["ms"]), "compiles": {"fit": int(s["compiles"])},
-        "audited": draft.audited,
-        "flags": sum(len(b.flags) for e in draft.entries for b in e.bullets if b.included),
+        "to_check": len(draft.to_check),
     }  # fmt: skip
     tex = render(master, draft.entries, draft.profil, draft.skills)
     return (
@@ -78,7 +73,7 @@ def _run_tailor(name, client, job, profile, master, assets, base, cfg):
         draft.notes,
         diagnostics,
         plain_text(draft),
-        plain_text(draft, original=True),
+        plain_text(draft, master=True),
         tex,
     )
 
@@ -132,7 +127,7 @@ def cmd_run(args) -> int:
     names = args.pipeline or list(PIPELINES)
     unknown = [n for n in names if n not in PIPELINES and not _is_tailor(n)]
     if unknown:
-        available = [*PIPELINES, "tailor", *(f"tailor:{lv}" for lv in LEVELS)]
+        available = [*PIPELINES, "tailor"]
         print(f"Unknown pipeline(s) {unknown}; available: {available}", file=sys.stderr)
         return 2
     if not settings.db_path.is_file() and not args.db:

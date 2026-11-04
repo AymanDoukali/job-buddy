@@ -148,8 +148,8 @@ async function handle(req: Request) {
       return { ok: false, message: formatFailure(res) };
     }
     case 'tailor:create': {
-      const query = `?level=${req.level}${req.force ? '&force=true' : ''}`;
-      const res = await api<TailorCv>(`/jobs/${req.jobId}/tailor${query}`, { method: 'POST' }, CV_TIMEOUT_MS);
+      const force = req.force ? '?force=true' : '';
+      const res = await api<TailorCv>(`/jobs/${req.jobId}/tailor${force}`, { method: 'POST' }, CV_TIMEOUT_MS);
       return res.ok ? { ok: true, draft: res.data } : { ok: false, message: formatFailure(res) };
     }
     case 'tailor:update': {

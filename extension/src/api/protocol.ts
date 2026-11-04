@@ -14,7 +14,6 @@ export type CvDraft = components['schemas']['CvDraft'];
 export type CvEdits = components['schemas']['CvEdits'];
 export type TailorCv = components['schemas']['TailorCv'];
 export type TailorEdits = components['schemas']['TailorEdits'];
-export type Faithfulness = TailorCv['level'];
 export type MasterInfo = components['schemas']['MasterInfo'];
 
 export type FormField = components['schemas']['FormField'];
@@ -63,7 +62,7 @@ export type Request =
   | { type: 'cv:update'; draftId: number; edits: CvEdits }
   | { type: 'cv:file'; draftId: number; kind: 'pdf' | 'tex' }
   | { type: 'tailor:get'; jobId: number }
-  | { type: 'tailor:create'; jobId: number; level: Faithfulness; force?: boolean }
+  | { type: 'tailor:create'; jobId: number; force?: boolean }
   | { type: 'tailor:update'; draftId: number; edits: TailorEdits }
   | { type: 'master:get' }
   | { type: 'master:file' }

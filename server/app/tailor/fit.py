@@ -25,6 +25,8 @@ def order(entries: list[TailorEntry]) -> tuple[list[TailorBullet], list[TailorBu
     tops: list[tuple[tuple[int, int, int], TailorBullet]] = []  # each project's best
     rest: list[tuple[tuple[int, int, int], TailorBullet]] = []
     for ei, e in enumerate(entries):
+        if e.use == "master":  # shown as the master has it: nothing to choose
+            continue
         ranked = sorted(enumerate(e.bullets), key=lambda t: (-t[1].priority, t[0]))
         for rank, (bi, b) in enumerate(ranked):
             key = (-b.priority, ei, bi)
@@ -70,7 +72,7 @@ def fit(
     tailored = [s for s in (profil, skills) if s is not None and s.use == "tailored"]
     if not fits(build, base) and tailored:
         for s in tailored:  # the master's own Profil and Skills are the safe floor
-            s.use = "original"
+            s.use = "master"
         notes.append(
             "The rewritten Profil and Skills made the page too long: the master's are used."
         )

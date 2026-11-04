@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.ai import EdenClient
-from app.config import CvConfig, Faithfulness, TailorConfig
+from app.config import CvConfig, TailorConfig
 from app.cv.compiler import collect_assets, compile_source
 from app.cv.errors import CvError
 from app.models import CvDraftRecord, Job, ProfileVersion
@@ -24,31 +24,12 @@ from app.services.cv import (
     load_master,
     make_layout,
 )
-from app.tailor.engine import keyword_hits, tailor
+from app.tailor.engine import tailor
 from app.tailor.prompt import signature
 from app.tailor.render import render
 from app.tailor.schemas import TailorBody, TailorCv, TailorEdits
 
 ENGINE = "tailor"
-
-
-def _flag_counts(body: TailorBody) -> dict[str, int]:
-    """The emphases, inferences and additions that are on the CV as it is now."""
-    counts = {"emphasis": 0, "inference": 0, "addition": 0}
-    flags = [
-        f
-        for e in body.entries
-        for b in e.bullets
-        if b.included and b.use == "tailored"
-        for f in b.flags
-    ]
-    if body.profil and body.profil.use == "tailored":
-        flags += body.profil.flags
-    if body.skills and body.skills.use == "tailored":
-        flags += body.skills.flags
-    for f in flags:
-        counts[f.kind] += 1
-    return counts
 
 
 def to_cv(rec: CvDraftRecord, job: Job, current_version: int, master_hash: str | None) -> TailorCv:
@@ -67,16 +48,12 @@ def to_cv(rec: CvDraftRecord, job: Job, current_version: int, master_hash: str |
             "cost_usd": rec.cost_usd,
             "created_at": rec.created_at,
             "updated_at": rec.updated_at,
-            "flag_counts": _flag_counts(body),
         }
     )
 
 
-def _write_files(
-    draft_id: int, master, body: TailorBody, assets: dict[str, Path], cfg: CvConfig
-) -> None:
-    """cv.tex always; cv.pdf only when it keeps the master's page count (compiled without the
-    fit probe, so the PDF is exactly what the .tex says)."""
+def _write_files(draft_id: int, master, body: TailorBody, assets: dict[str, Path], cfg) -> None:
+    """cv.tex always; cv.pdf only when it keeps the master's page count."""
     folder = draft_dir(draft_id)
     source = render(master, body.entries, body.profil, body.skills)
     if body.layout.fits:
@@ -97,14 +74,13 @@ def create_cv(
     version: ProfileVersion,
     cfg: CvConfig,
     tcfg: TailorConfig,
-    level: Faithfulness,
     force: bool,
 ) -> TailorCv:
     master, master_hash = load_master(cfg)
     assets = collect_assets(master, cfg)
     base = baseline(master, master_hash, assets, cfg)
     language = cv_language(cfg, job, master)
-    sig = signature(tcfg, level, language, cfg.max_projects)
+    sig = signature(tcfg, language, cfg.max_projects)
 
     existing = latest_record(db, job.id, ENGINE)
     if (
@@ -118,32 +94,25 @@ def create_cv(
 
     profile = Profile.model_validate(version.data)
     with tempfile.TemporaryDirectory(prefix="tailor") as work:
-
-        def compile_(src: str):
-            return compile_source(src, Path(work), assets, cfg)
-
-        draft = tailor(client, job, profile, master, base, compile_, cfg, tcfg, level, language)
+        draft = tailor(
+            client, job, profile, master, base,
+            lambda src: compile_source(src, Path(work), assets, cfg),
+            cfg, tcfg, language,
+        )  # fmt: skip
     if not draft.build.ok:
         raise CvError("compile-failed", draft.build.error or "The tailored CV does not compile.")
-
     layout = make_layout(draft.build, base)
-    notes = draft.notes
     if not layout.fits:
-        notes.append("It could not be made to fit the master's layout: remove content to export.")
-    draft.stats["compiles"] += 1 if layout.fits else 0  # the final build without the probe
+        draft.notes.append("It does not fit the master's layout: remove content to export it.")
     body = TailorBody(
-        level=level,
         language=language,
         model=tcfg.model or client.cfg.chat_model,
-        analysis=draft.analysis,
-        keywords=draft.keywords,
         entries=draft.entries,
         profil=draft.profil,
         skills=draft.skills,
-        suggestions=draft.suggestions,
+        to_check=draft.to_check,
         layout=layout,
-        notes=notes,
-        audited=draft.audited,
+        notes=draft.notes,
         stats=draft.stats,
     )
     rec = CvDraftRecord(
@@ -174,31 +143,32 @@ def _apply(body: TailorBody, edits: TailorEdits) -> None:
             if entry.kind == "experience" and not ee.included:
                 raise HTTPException(422, "A job cannot be removed from the CV.")
             entry.included = ee.included
+        if ee.use is not None:
+            if ee.use == "tailored" and not entry.bullets:
+                raise HTTPException(422, f"There is no rewrite of “{entry.title}”.")
+            entry.use = ee.use
         bullets = {b.id: b for b in entry.bullets}
         for be in ee.bullets:
-            bullet = bullets.get(be.id)
-            if bullet is None:
+            if be.id not in bullets:
                 raise HTTPException(422, f"Unknown bullet {be.id}")
-            if be.included is not None:
-                bullet.included = be.included
-                entry.included = entry.included or be.included
-            if be.use is not None:
-                if be.use == "tailored" and bullet.problems:
-                    raise HTTPException(422, "That rewrite was not kept and cannot be used.")
-                bullet.use = be.use
+            bullets[be.id].included = be.included
     for entry in body.entries:
-        if entry.kind == "experience" and not any(b.included for b in entry.bullets):
-            raise HTTPException(422, f"Keep at least one bullet for “{entry.title}”.")
+        if (
+            entry.use == "tailored"
+            and entry.included
+            and not any(b.included for b in entry.bullets)
+        ):
+            if entry.kind == "experience":
+                raise HTTPException(422, f"Keep at least one bullet for “{entry.title}”.")
+            entry.included = False
     if edits.profil is not None:
-        p = body.profil
-        if p is None or (edits.profil == "tailored" and (p.problems or not p.text)):
-            raise HTTPException(422, "There is no kept rewrite of the Profil.")
-        p.use = edits.profil
+        if body.profil is None or (edits.profil == "tailored" and not body.profil.text):
+            raise HTTPException(422, "There is no rewrite of the Profil.")
+        body.profil.use = edits.profil
     if edits.skills is not None:
-        s = body.skills
-        if s is None or (edits.skills == "tailored" and s.tailored is None):
+        if body.skills is None or (edits.skills == "tailored" and not body.skills.tailored):
             raise HTTPException(422, "There is no rewrite of the Skills block.")
-        s.use = edits.skills
+        body.skills.use = edits.skills
 
 
 def edit_cv(
@@ -216,7 +186,6 @@ def edit_cv(
     base = baseline(master, master_hash, assets, cfg)
     body = TailorBody.model_validate(rec.state)
     _apply(body, edits)
-
     with tempfile.TemporaryDirectory(prefix="tailoredit") as work:
         build = compile_source(
             render(master, body.entries, body.profil, body.skills), Path(work), assets, cfg
@@ -227,9 +196,6 @@ def edit_cv(
     body.notes = [n for n in body.notes if not n.startswith("Not exportable")]
     if not body.layout.fits:
         body.notes.append("Not exportable: this selection no longer fits the master's layout.")
-    body.keywords = keyword_hits(
-        master, body.entries, body.profil, body.skills, [(k.term, k.must) for k in body.keywords]
-    )
     rec.state = {**body.model_dump(mode="json"), "signature": rec.state.get("signature")}
     rec.updated_at = datetime.now(UTC)
     db.commit()
