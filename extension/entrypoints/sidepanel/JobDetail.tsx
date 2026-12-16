@@ -11,19 +11,21 @@ import { TailorPanel } from './TailorPanel';
 import { legacyCvItem } from '../../src/api/storage';
 import { cvFileName } from './cv-format';
 import { JobEditor } from './JobEditor';
+import { LetterPanel } from './LetterPanel';
 
-type Section = 'overview' | 'match' | 'cv' | 'apply';
+type Section = 'overview' | 'match' | 'cv' | 'letter' | 'apply';
 
 const SECTIONS: TabItem<Section>[] = [
   { id: 'overview', label: 'Overview', icon: 'file' },
   { id: 'match', label: 'Match', icon: 'target' },
   { id: 'cv', label: 'CV', icon: 'scissors' },
+  { id: 'letter', label: 'Letter', icon: 'mail' },
   { id: 'apply', label: 'Apply', icon: 'clipboard' },
 ];
 
 let nextId = 0;
 
-/** One job, split into Overview / Match / CV. Sections mount on first visit and then stay, so work in progress survives. */
+/** One job, split into Overview / Match / CV / Letter / Apply. Sections mount on first visit and then stay, so work in progress survives. */
 export function JobDetail({ job, onScored }: { job: JobOut; onScored?: () => void }) {
   const [section, setSection] = useState<Section>('overview');
   const [editing, setEditing] = useState(false);
@@ -137,6 +139,11 @@ export function JobDetail({ job, onScored }: { job: JobOut; onScored?: () => voi
             ) : (
               <TailorPanel key={job.updated_at} jobId={job.id} fileName={cvFileName(job)} />
             )}
+          </div>
+        )}
+        {visited.has('letter') && (
+          <div hidden={section !== 'letter'}>
+            <LetterPanel key={job.updated_at} jobId={job.id} />
           </div>
         )}
         {visited.has('apply') && (

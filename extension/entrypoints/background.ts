@@ -11,6 +11,7 @@ import type {
   Proposal,
   ProfileResult,
   Request,
+  LetterOut,
   TailorCv,
 } from '../src/api/protocol';
 import type { components } from '../src/api/schema';
@@ -166,6 +167,28 @@ async function handle(req: Request) {
         mime: req.kind === 'pdf' ? 'application/pdf' : 'application/x-tex',
         filename: `CV-${req.draftId}.${req.kind}`,
       };
+    }
+    case 'letter:get': {
+      const res = await api<LetterOut>(`/jobs/${req.jobId}/letter`);
+      if (res.ok) return { ok: true, letter: res.data };
+      if (res.error === 'http' && res.status === 404) return { ok: true, letter: null };
+      return { ok: false, message: formatFailure(res) };
+    }
+    case 'letter:write': {
+      const force = req.force ? '?force=true' : '';
+      const res = await api<LetterOut>(`/jobs/${req.jobId}/letter${force}`, { method: 'POST' }, DRAFT_TIMEOUT_MS);
+      return res.ok ? { ok: true, letter: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'letter:update': {
+      const body = JSON.stringify(req.edits);
+      const res = await api<LetterOut>(`/jobs/${req.jobId}/letter`, { method: 'PUT', body }, CV_EDIT_TIMEOUT_MS);
+      return res.ok ? { ok: true, letter: res.data } : { ok: false, message: formatFailure(res) };
+    }
+    case 'letter:file': {
+      const res = await api<ArrayBuffer>(`/jobs/${req.jobId}/letter/docx`, {}, CV_EDIT_TIMEOUT_MS, 'bytes');
+      if (!res.ok) return { ok: false, message: formatFailure(res) };
+      const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      return { ok: true, base64: toBase64(res.data), mime, filename: 'letter.docx' };
     }
     case 'master:file': {
       // The first call compiles the master (a few seconds); later ones are served from a cache.

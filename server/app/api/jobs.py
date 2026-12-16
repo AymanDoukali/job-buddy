@@ -3,12 +3,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.models import CvDraftRecord, Job, JobMatch
+from app.models import AICache, CvDraftRecord, Job, JobMatch
 from app.schemas import JobIn, JobOut, JobSaved, JobUpdate
 from app.security import require_token
 from app.services.applications import remove_for_job as remove_applications
 from app.services.cv import remove_files
 from app.services.jobs import update_job, upsert_job
+from app.services.letter import letter_key
 
 router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(require_token)])
 
@@ -53,6 +54,7 @@ def delete_job(job_id: int, db: Session = Depends(get_session)) -> Response:
         remove_files(draft_id)
     db.execute(delete(CvDraftRecord).where(CvDraftRecord.job_id == job_id))
     remove_applications(db, job_id)
+    db.execute(delete(AICache).where(AICache.key == letter_key(job_id)))
     db.delete(job)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

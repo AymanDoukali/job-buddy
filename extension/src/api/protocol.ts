@@ -14,6 +14,8 @@ export type CvDraft = components['schemas']['CvDraft'];
 export type CvEdits = components['schemas']['CvEdits'];
 export type TailorCv = components['schemas']['TailorCv'];
 export type TailorEdits = components['schemas']['TailorEdits'];
+export type LetterOut = components['schemas']['LetterOut'];
+export type LetterEdits = components['schemas']['LetterEdits'];
 export type MasterInfo = components['schemas']['MasterInfo'];
 
 export type FormField = components['schemas']['FormField'];
@@ -64,6 +66,10 @@ export type Request =
   | { type: 'tailor:get'; jobId: number }
   | { type: 'tailor:create'; jobId: number; force?: boolean }
   | { type: 'tailor:update'; draftId: number; edits: TailorEdits }
+  | { type: 'letter:get'; jobId: number }
+  | { type: 'letter:write'; jobId: number; force?: boolean }
+  | { type: 'letter:update'; jobId: number; edits: LetterEdits }
+  | { type: 'letter:file'; jobId: number }
   | { type: 'master:get' }
   | { type: 'master:file' }
   | { type: 'master:put'; tex?: string; filename?: string; assets?: Record<string, string> }
@@ -106,6 +112,11 @@ export type ResponseMap = {
   'tailor:get': { ok: true; draft: TailorCv | null } | { ok: false; message: string };
   'tailor:create': { ok: true; draft: TailorCv } | { ok: false; message: string };
   'tailor:update': { ok: true; draft: TailorCv } | { ok: false; message: string };
+  /** letter is null when no letter was written for this job yet. */
+  'letter:get': { ok: true; letter: LetterOut | null } | { ok: false; message: string };
+  'letter:write': { ok: true; letter: LetterOut } | { ok: false; message: string };
+  'letter:update': { ok: true; letter: LetterOut } | { ok: false; message: string };
+  'letter:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };
   'master:get': { ok: true; info: MasterInfo } | { ok: false; message: string };
   /** The original (master) CV as a PDF, base64. */
   'master:file': { ok: true; base64: string; mime: string; filename: string } | { ok: false; message: string };

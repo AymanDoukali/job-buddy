@@ -328,6 +328,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{job_id}/letter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_jobs__job_id__letter_get"];
+        /**
+         * Edit
+         * @description Keep the user's corrections to the subject, the team line and the paragraphs.
+         */
+        put: operations["edit_jobs__job_id__letter_put"];
+        /**
+         * Write
+         * @description Write a cover letter for this job from the profile's facts (two or three AI calls). Returns
+         *     the stored letter when the job, the profile and the prompt are unchanged, unless `force`.
+         */
+        post: operations["write_jobs__job_id__letter_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/letter/docx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download
+         * @description The letter as a Word file in the layout of the user's model letter.
+         */
+        get: operations["download_jobs__job_id__letter_docx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cv-master": {
         parameters: {
             query?: never;
@@ -1663,6 +1709,45 @@ export interface components {
              * @default
              */
             level: string;
+        };
+        /** LetterEdits */
+        LetterEdits: {
+            /** Subject */
+            subject?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Paragraphs */
+            paragraphs?: string[] | null;
+        };
+        /** LetterOut */
+        LetterOut: {
+            /** Job Id */
+            job_id: number;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "fr" | "en";
+            /** Company */
+            company: string;
+            /** City */
+            city: string;
+            /** Unit */
+            unit: string;
+            /** Subject */
+            subject: string;
+            /** Paragraphs */
+            paragraphs: string[];
+            /** Sources */
+            sources: string[];
+            /** To Check */
+            to_check: string[];
+            /** Stale */
+            stale: boolean;
+            /** Edited */
+            edited: boolean;
+            /** Filename */
+            filename: string;
         };
         /** Link */
         Link: {
@@ -3215,6 +3300,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TailorCv"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_jobs__job_id__letter_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_jobs__job_id__letter_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LetterEdits"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_jobs__job_id__letter_post: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_jobs__job_id__letter_docx_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
