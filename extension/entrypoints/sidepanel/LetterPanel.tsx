@@ -59,11 +59,14 @@ export function LetterPanel({ jobId }: { jobId: number }) {
     return res.ok;
   };
 
-  const download = async () => {
+  const download = async (kind: 'docx' | 'pdf') => {
     if (!letter || (changed && !(await save()))) return;
-    const res = await send({ type: 'letter:file', jobId });
-    if (res.ok) deliver(res, letter.filename, false);
+    setBusy(kind === 'pdf' ? 'Making the PDF with Word…' : 'Preparing the file…');
+    setError('');
+    const res = await send({ type: 'letter:file', jobId, kind });
+    if (res.ok) deliver(res, letter.filename.replace(/\.docx$/, `.${kind}`), false);
     else setError(res.message);
+    setBusy('');
   };
 
   const copy = async () => {
@@ -88,7 +91,7 @@ export function LetterPanel({ jobId }: { jobId: number }) {
         <>
           <Empty icon="mail" title="Write a cover letter for this job">
             The AI reads the posting and your profile and writes a short, sober letter in the posting&apos;s language, using only what your
-            profile says. You edit it here, then download it as a Word file in the layout of your own model letter. Your name, email and
+            profile says. You edit it here, then download it as a PDF or a Word file in the layout of your own model letter. Your name, email and
             phone are never sent: they are added to the file afterwards.
           </Empty>
           <Button variant="primary" block icon="sparkles" busy={!!busy} onClick={() => write(false)}>
@@ -143,8 +146,11 @@ export function LetterPanel({ jobId }: { jobId: number }) {
           </p>
 
           <div className="row">
-            <Button variant="primary" icon="download" busy={!!busy} onClick={download} className="grow">
-              Download .docx
+            <Button variant="primary" icon="download" disabled={!!busy} onClick={() => download('pdf')} className="grow">
+              Download PDF
+            </Button>
+            <Button icon="download" disabled={!!busy} onClick={() => download('docx')}>
+              Word
             </Button>
             <Button icon="copy" onClick={copy}>
               {copied ? 'Copied' : 'Copy text'}

@@ -12,6 +12,7 @@ from app.services.letter import (
     docx_for,
     edit_letter,
     get_letter,
+    pdf_for,
 )
 from app.services.profile import latest_version
 
@@ -65,3 +66,11 @@ def download(job_id: int, db: Session = Depends(get_session)) -> Response:
     return Response(
         data, media_type=DOCX, headers={"Content-Disposition": f'attachment; filename="{filename}"'}
     )
+
+
+@router.get("/jobs/{job_id}/letter/pdf")
+def download_pdf(job_id: int, db: Session = Depends(get_session)) -> Response:
+    """The same letter as a PDF (made by Word, so it matches the .docx exactly)."""
+    data, filename = pdf_for(db, _job(db, job_id))
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    return Response(data, media_type="application/pdf", headers=headers)

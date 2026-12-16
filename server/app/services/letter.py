@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.ai import EdenClient
 from app.config import TailorConfig
 from app.letter.docx import Sheet, render
+from app.letter.pdf import to_pdf
 from app.letter.writer import signature, write_letter
 from app.matching.texts import profile_items
 from app.models import AICache, Job, ProfileVersion
@@ -25,6 +26,10 @@ from app.services.cv import detect_language, safe_filename
 from app.services.profile import is_empty, latest_version
 
 KIND = "letter"
+_MONTHS = {
+    "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+    "en": "January February March April May June July August September October November December",
+}
 _WORDING = {
     "fr": {
         "subject": "Objet : ",
@@ -177,14 +182,21 @@ def edit_letter(db: Session, job: Job, edits: LetterEdits) -> LetterOut:
 
 
 def _link(profile: Profile, word: str) -> str:
+    """The first profile link that names `word` (linkedin), as a full URL."""
     for link in profile.identity.links:
-        if word in f"{link.label} {link.url}".lower() and link.url.strip():
-            return re.sub(r"^https?://(www\.)?|/$", "", link.url.strip())
+        url = link.url.strip()
+        if url and word in f"{link.label} {url}".lower():
+            return url if re.match(r"https?://", url) else "https://" + url
     return ""
 
 
-def _join(*parts: str) -> str:
-    return "  |  ".join(p for p in parts if p)
+def _long_date(day: date, language: str) -> str:
+    month = _MONTHS[language].split()[day.month - 1]
+    return (
+        f"{day.day} {month} {day.year}"
+        if language == "en"
+        else (f"{'1er' if day.day == 1 else day.day} {month} {day.year}")
+    )
 
 
 def docx_for(db: Session, job: Job, today: date | None = None) -> tuple[bytes, str]:
@@ -198,18 +210,12 @@ def docx_for(db: Session, job: Job, today: date | None = None) -> tuple[bytes, s
     ident = profile.identity
     words = _WORDING[letter.language]
     home = _city(ident.location)
-    day = (today or date.today()).strftime("%d/%m/%Y")
+    day = _long_date(today or date.today(), letter.language)
     sheet = Sheet(
         language=letter.language,
         name=ident.full_name.strip(),
-        contact=[
-            c
-            for c in (
-                _join(_link(profile, "linkedin"), home),
-                _join(ident.phone, ident.email),
-            )
-            if c
-        ],
+        link=_link(profile, "linkedin"),
+        contact=[c for c in (home, ident.phone.strip(), ident.email.strip()) if c],
         recipient=[x for x in (letter.company, letter.unit, letter.city) if x],
         dateline=words["date"].format(city=home, day=day) if home else day,
         subject=words["subject"] + letter.subject,
@@ -219,3 +225,9 @@ def docx_for(db: Session, job: Job, today: date | None = None) -> tuple[bytes, s
         signature=ident.full_name.strip(),
     )
     return render(sheet), letter.filename
+
+
+def pdf_for(db: Session, job: Job) -> tuple[bytes, str]:
+    """The same letter as a PDF (Word makes it, so it is the .docx exactly)."""
+    data, filename = docx_for(db, job)
+    return to_pdf(data), filename.removesuffix(".docx") + ".pdf"

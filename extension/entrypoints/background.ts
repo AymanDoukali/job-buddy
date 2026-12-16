@@ -185,10 +185,14 @@ async function handle(req: Request) {
       return res.ok ? { ok: true, letter: res.data } : { ok: false, message: formatFailure(res) };
     }
     case 'letter:file': {
-      const res = await api<ArrayBuffer>(`/jobs/${req.jobId}/letter/docx`, {}, CV_EDIT_TIMEOUT_MS, 'bytes');
+      // The PDF is made by Word on this computer: a few seconds, more the first time.
+      const res = await api<ArrayBuffer>(`/jobs/${req.jobId}/letter/${req.kind}`, {}, DRAFT_TIMEOUT_MS, 'bytes');
       if (!res.ok) return { ok: false, message: formatFailure(res) };
-      const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-      return { ok: true, base64: toBase64(res.data), mime, filename: 'letter.docx' };
+      const mime =
+        req.kind === 'pdf'
+          ? 'application/pdf'
+          : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      return { ok: true, base64: toBase64(res.data), mime, filename: `letter.${req.kind}` };
     }
     case 'master:file': {
       // The first call compiles the master (a few seconds); later ones are served from a cache.

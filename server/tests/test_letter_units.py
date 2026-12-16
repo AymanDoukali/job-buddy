@@ -39,7 +39,8 @@ def test_the_word_file_holds_the_letter_and_escapes_it():
     sheet = Sheet(
         language="fr",
         name="Ada Lovelace",
-        contact=["linkedin.com/in/ada  |  Nancy", "+33 6 00  |  ada@example.com"],
+        link="https://www.linkedin.com/in/ada?a=1&b=2",
+        contact=["Nancy", "+33 6 00", "ada@example.com"],
         recipient=["Globex", "Département Engineering", "Paris"],
         dateline="Nancy, le 16/12/2026",
         subject="Objet : Candidature <b>R&D</b>",
@@ -53,7 +54,13 @@ def test_the_word_file_holds_the_letter_and_escapes_it():
     text = paragraphs_of(data)
     assert text[0] == "ADA LOVELACE" and "Un & deux < trois." in text
     assert "Objet : Candidature <b>R&D</b>" in text and text[-1] == "Ada Lovelace"
-    assert "GlobexDépartement EngineeringParis" in text
+    assert text[2:5] == ["Nancy", "+33 6 00", "ada@example.com"] and text[5:8] == [
+        "Globex",
+        "Département Engineering",
+        "Paris",
+    ]
+    rels = zipfile.ZipFile(io.BytesIO(data)).read("word/_rels/document.xml.rels").decode()
+    assert "linkedin.com/in/ada?a=1&amp;b=2" in rels  # the link is a real, escaped hyperlink
 
 
 def _items():
@@ -141,3 +148,20 @@ def test_end_to_end_write_edit_download(client):
     assert any(t.startswith("Secretville, ") for t in text)  # the date line, from the profile
     assert client.delete(f"/jobs/{jid}", headers=client.bearer).status_code == 204
     assert client.get(f"/jobs/{jid}/letter", headers=client.bearer).status_code == 404
+
+
+def test_no_word_means_a_clear_error_not_a_crash(monkeypatch):
+    import subprocess
+
+    import pytest
+    from fastapi import HTTPException
+
+    from app.letter import pdf
+
+    def missing(*a, **kw):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    with pytest.raises(HTTPException) as err:
+        pdf.to_pdf(b"x")
+    assert err.value.status_code == 501 and "Word" in err.value.detail

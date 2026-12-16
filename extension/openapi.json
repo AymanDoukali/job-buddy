@@ -1322,6 +1322,52 @@
         }
       }
     },
+    "/jobs/{job_id}/letter/pdf": {
+      "get": {
+        "tags": [
+          "letter"
+        ],
+        "summary": "Download Pdf",
+        "description": "The same letter as a PDF (made by Word, so it matches the .docx exactly).",
+        "operationId": "download_pdf_jobs__job_id__letter_pdf_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/cv-master": {
       "get": {
         "tags": [

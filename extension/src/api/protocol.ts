@@ -69,7 +69,7 @@ export type Request =
   | { type: 'letter:get'; jobId: number }
   | { type: 'letter:write'; jobId: number; force?: boolean }
   | { type: 'letter:update'; jobId: number; edits: LetterEdits }
-  | { type: 'letter:file'; jobId: number }
+  | { type: 'letter:file'; jobId: number; kind: 'docx' | 'pdf' }
   | { type: 'master:get' }
   | { type: 'master:file' }
   | { type: 'master:put'; tex?: string; filename?: string; assets?: Record<string, string> }
